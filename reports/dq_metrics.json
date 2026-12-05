@@ -1,0 +1,70 @@
+{
+  "01_ingest": {
+    "cpcb_15min": {
+      "raw_rows": 139326351,
+      "staged_rows": 34976798,
+      "staged_unit": "station-hour",
+      "staged_size": "925.1 MB"
+    },
+    "cpcb_aqi": {
+      "raw_rows": 562878,
+      "raw_unit": "station-day (24 cols)",
+      "staged_rows": 12473541,
+      "staged_unit": "station-hour"
+    },
+    "kaggle_station_hour": {
+      "raw_rows": 2589083,
+      "staged_rows": 2589083
+    },
+    "kaggle_city_hour": {
+      "raw_rows": 707875,
+      "staged_rows": 707875
+    },
+    "kaggle_station_day": {
+      "raw_rows": 108035,
+      "staged_rows": 108035
+    },
+    "kaggle_city_day": {
+      "raw_rows": 29531,
+      "staged_rows": 29531
+    },
+    "kaggle_stations": {
+      "raw_rows": 230,
+      "staged_rows": 230
+    },
+    "noise_station_month": {
+      "raw_rows": 5005,
+      "staged_rows": 5005
+    },
+    "noise_stations": {
+      "raw_rows": 70,
+      "staged_rows": 70
+    },
+    "openaq": {
+      "raw_files": 10976,
+      "raw_rows": 651164,
+      "staged_rows": 651164,
+      "staged_unit": "sensor-reading"
+    },
+    "openaq_locations": {
+      "raw_rows": 787,
+      "staged_rows": 787
+    },
+    "open_meteo": {
+      "raw_rows": 675024,
+      "staged_rows": 675024
+    },
+    "firms_modis": {
+      "raw_rows": 1577513,
+      "staged_rows": 1577513
+    },
+    "calendar_events": {
+      "raw_rows": 233,
+      "staged_rows": 233
+    },
+    "lockdown_phases": {
+      "raw_rows": 5,
+      "staged_rows": 5
+    }
+  }
+}

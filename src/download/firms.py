@@ -1,7 +1,7 @@
 """Source 6: NASA FIRMS active-fire detections over India.
 
-Uses the FIRMS "area" API with a MAP_KEY (env FIRMS_MAP_KEY). The API returns at most
-10 days per call, so we walk through the date range in 10-day windows and save one
+Uses the FIRMS "area" API with a MAP_KEY (env FIRMS_MAP_KEY). The API returns at most 5 days per call (it was 10 until 2025),
+so we walk through the date range in 5-day windows and save one
 CSV per window: data/raw/firms/<SOURCE>/<start-date>.csv  (resumable: existing files skipped).
 
   MODIS_SP  = standard (science-quality) archive, available with a lag of a few months
@@ -65,7 +65,7 @@ def main():
         out.mkdir(parents=True, exist_ok=True)
         log(f"{source}: {day} -> {last}")
         while day <= last:
-            n_days = min(10, (last - day).days + 1)
+            n_days = min(5, (last - day).days + 1)
             f = out / f"{day.isoformat()}.csv"
             if not f.exists():
                 url = src["firms_area_url"].format(key=key, source=source, bbox=src["firms_india_bbox"],

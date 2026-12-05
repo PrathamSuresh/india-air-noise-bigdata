@@ -1,13 +1,18 @@
 """Source 4: OpenAQ archive on AWS Open Data (s3://openaq-data-archive), 2021 onward.
 
 1. List all Indian locations with the OpenAQ v3 API (key in env OPENAQ_API_KEY).
-2. Keep those within RADIUS_KM of a focus-city centre that were active from 2021.
+2. Keep reference monitors within RADIUS_KM of a focus-city centre, active from 2021, whose
+   provider is NOT "CPCB": OpenAQ's CPCB locations are the same instruments as the CPCB archive
+   (source 1), so downloading them again would only duplicate data. What remains are independent
+   monitors (US Embassy/AirNow, StateAir, CAAQM, data.gov.in).
+   The full India location list (with lat/lon) is saved too: it gives coordinates for CPCB stations.
 3. Copy their daily csv.gz files from the public bucket (unsigned boto3, no AWS account).
    Files keep the bucket layout: data/raw/openaq/locationid=<id>/year=<y>/month=<m>/*.csv.gz
 
 Idempotent: files already on disk are skipped. Run:  python -m src.download.openaq
 """
 import math
+import sys
 from concurrent.futures import ThreadPoolExecutor
 
 import boto3
@@ -71,9 +76,12 @@ def main():
     locs = assign_city(list_locations(env("OPENAQ_API_KEY")), cfg["focus_cities"])
     locs.to_csv(out / "locations_india.csv", index=False)
     sel = locs[locs.city.notna() & locs.is_monitor.fillna(False)
+               & (locs.provider != "CPCB")
                & (pd.to_datetime(locs["last"], utc=True, errors="coerce") >= pd.Timestamp(f"{years[0]}-01-01", tz="UTC"))]
-    log(f"{len(locs)} Indian locations, {len(sel)} reference monitors in focus cities active since {years[0]}")
+    log(f"{len(locs)} Indian locations, {len(sel)} non-CPCB reference monitors in focus cities active since {years[0]}")
     log(sel.groupby("city").size().to_string())
+    if "--list-only" in sys.argv:
+        return
 
     s3 = boto3.client("s3", config=Config(signature_version=UNSIGNED, max_pool_connections=32))
     keys = []
