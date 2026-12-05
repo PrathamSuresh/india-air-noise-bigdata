@@ -1,0 +1,78 @@
+# Central configuration. Code reads this via src/utils.py -> load_config().
+# API keys are NOT stored here: they come from environment variables (.env -> docker compose).
+
+project_root: /home/jovyan/work
+
+dates:
+  start: "2015-01-01"
+  end: "2025-12-31"          # latest year any source offers; each source clips to what it has
+  timezone: "Asia/Kolkata"   # every timestamp is converted to IST
+
+paths:
+  raw: data/raw
+  staging: data/staging
+  processed: data/processed
+  figures: reports/figures
+  dq_report: reports/data_quality_report.md
+
+spark:
+  app_name: india-air-noise
+  driver_memory_env: SPARK_DRIVER_MEMORY   # set in docker-compose.yml (4g)
+  shuffle_partitions: 32
+
+mongo:
+  uri_env: MONGO_URI
+  database: india_air
+
+api_keys:   # names of env vars only
+  kaggle: KAGGLE_API_TOKEN
+  openaq: OPENAQ_API_KEY
+  firms: FIRMS_MAP_KEY
+
+# The 7 focus cities have CPCB noise stations. lat/lon = city centre, used for weather.
+focus_cities:
+  Delhi:      {lat: 28.6139, lon: 77.2090, state: Delhi}
+  Mumbai:     {lat: 19.0760, lon: 72.8777, state: Maharashtra}
+  Bengaluru:  {lat: 12.9716, lon: 77.5946, state: Karnataka}
+  Chennai:    {lat: 13.0827, lon: 80.2707, state: Tamil Nadu}
+  Kolkata:    {lat: 22.5726, lon: 88.3639, state: West Bengal}
+  Hyderabad:  {lat: 17.3850, lon: 78.4867, state: Telangana}
+  Lucknow:    {lat: 26.8467, lon: 80.9462, state: Uttar Pradesh}
+
+home_city: Bengaluru
+
+# Old/alternate spellings -> one standard name (applied in 02_clean)
+city_aliases:
+  Bangalore: Bengaluru
+  Bengaluru Urban: Bengaluru
+  New Delhi: Delhi
+  Bombay: Mumbai
+  Navi Mumbai: Navi Mumbai
+  Madras: Chennai
+  Calcutta: Kolkata
+  Gurgaon: Gurugram
+  Visakhapatnam: Visakhapatnam
+  Vishakhapatnam: Visakhapatnam
+
+sources:
+  cpcb_aqi_url: https://github.com/Vonter/india-cpcb-aqi/raw/refs/heads/main/data/cpcb-aqi.csv.gz
+  cpcb_15min_release_url: https://github.com/Vonter/india-cpcb-aqi/releases/download/{year}/cpcb-air-quality-{year}.parquet
+  cpcb_15min_years: [2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025]
+  kaggle_air: rohanrao/air-quality-data-in-india
+  kaggle_noise: rohanrao/noise-monitoring-data-in-india
+  openaq_years: [2021, 2022, 2023, 2024, 2025]
+  open_meteo_url: https://archive-api.open-meteo.com/v1/archive
+  open_meteo_hourly: [temperature_2m, relative_humidity_2m, precipitation, wind_speed_10m, wind_direction_10m, boundary_layer_height]
+  firms_area_url: https://firms.modaps.eosdis.nasa.gov/api/area/csv/{key}/{source}/{bbox}/{days}/{date}
+  firms_sources: [MODIS_SP, MODIS_NRT]
+  firms_india_bbox: "68,6,98,37"          # west,south,east,north
+  # Upwind stubble-burning box (Punjab + Haryana) used for the Delhi analysis
+  stubble_box: {west: 73.8, south: 27.6, east: 77.6, north: 32.6}
+
+cleaning:
+  pm25_max: 1000          # ug/m3 cap except on Diwali night
+  stuck_run_hours: 6      # identical value for >= 6 consecutive hours = stuck sensor
+  max_interp_gap_hours: 3 # fill gaps <= 3 h by linear interpolation
+
+model:
+  train_end: "2022-12-31" # train <= 2022, test after

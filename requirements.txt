@@ -1,0 +1,14 @@
+# Extra packages on top of the pyspark-notebook image (pyspark, pandas, pyarrow, matplotlib already included)
+pymongo==4.10.1
+kaggle>=1.7.4
+holidays==0.62
+boto3==1.35.80
+pyyaml==6.0.2
+python-dotenv==1.0.1
+requests==2.32.3
+folium==0.19.2
+plotly==5.24.1
+kaleido==0.2.1
+psutil==6.1.0
+tqdm==4.67.1
+jupytext==1.16.4

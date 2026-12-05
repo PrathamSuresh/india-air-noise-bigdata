@@ -1,0 +1,36 @@
+# Two containers: Spark+Jupyter (all compute) and MongoDB (stores results).
+# Start with:  docker compose up -d      Stop with:  docker compose down
+services:
+  spark:
+    build: .
+    image: india-air-spark:latest
+    container_name: india-air-spark
+    ports:
+      - "8888:8888"   # Jupyter
+      - "4040:4040"   # Spark UI (while a SparkSession is running)
+    env_file: .env    # API keys (gitignored) -> environment variables in the container
+    environment:
+      - MONGO_URI=mongodb://mongo:27017
+      - SPARK_DRIVER_MEMORY=4g    # ~half of the 8 GB that Docker Desktop gives its VM
+      - JUPYTER_TOKEN=bigdata     # local-only notebook token
+      # Spark's Python libs + project root, so `import pyspark` and `import src` work in notebooks AND scripts
+      - PYTHONPATH=/usr/local/spark/python:/usr/local/spark/python/lib/py4j-0.10.9.7-src.zip:/home/jovyan/work
+    volumes:
+      - ./:/home/jovyan/work      # project folder incl. data/ survives restarts
+    working_dir: /home/jovyan/work
+    depends_on:
+      - mongo
+    restart: unless-stopped
+
+  mongo:
+    image: mongo:7
+    container_name: india-air-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    command: ["mongod", "--wiredTigerCacheSizeGB", "0.5"]   # keep RAM for Spark
+    restart: unless-stopped
+
+volumes:
+  mongo_data:
