@@ -57,3 +57,13 @@ _(final list is written at the end of the run — see bottom of this section if 
 8. **Open-Meteo Parquet `time` is nanoseconds** (pandas default); Spark only has microsecond timestamps → read as long
    with `spark.sql.legacy.parquet.nanosAsLong` and convert explicitly. Humidity/wind direction are int64 in the files.
 9. **FIRMS acquisition times are UTC**: parsed with an explicit `+0000` offset (parsing plain text would treat it as IST).
+10. **Disk full → Docker Desktop crashed (~04:00).** The first `02_clean` run sorted all 35 M CPCB rows at once for
+    the window rules; Spark spilled ~18 GB of temp files into the container's `/tmp`. That lives inside Docker's virtual
+    disk `C:\Users\prath\AppData\Local\Docker\wsl\disk\docker_data.vhdx`, which grew to **26.6 GB** and filled C:
+    (0.2 GB left). Docker Desktop could not start.
+    Fixes: (a) deleted the raw CPCB 15-min files (3.6 GB) — `staging/cpcb_hourly` was already built and verified, and
+    `python -m src.download.cpcb` re-downloads them (idempotent); (b) restarted Docker Desktop (`wsl --shutdown` + start)
+    and recreated the spark container, which dropped the stale spill (the VHDX now has ~15 GB free *inside*, so it
+    won't grow again); (c) `02_clean` now cleans **one year at a time** (≤ 5 M rows per sort); (d) benchmark scratch
+    files go to `/tmp` inside the container instead of the project folder.
+    The VHDX file itself does not shrink automatically — compacting it needs admin rights (see morning list).

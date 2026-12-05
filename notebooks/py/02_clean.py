@@ -36,6 +36,9 @@
 # the PM2.5 reading taken at the same hour.
 
 # %%
+import shutil
+import time
+
 import matplotlib.pyplot as plt
 import pandas as pd
 from pyspark.sql import Window
@@ -55,7 +58,7 @@ C = cfg["cleaning"]
 FOCUS = list(cfg["focus_cities"])
 
 events = spark.read.parquet(str(STG / "events"))
-DIWALI = [r.date.isoformat() for r in events.filter("event = 'Diwali'").collect()]
+DIWALI = [r.date.isoformat() for r in events.filter("event = 'Diwali' AND event_type = 'festival'").collect()]
 print("Diwali dates:", DIWALI)
 
 # %% [markdown]
@@ -75,27 +78,34 @@ oaq_loc = (spark.read.parquet(str(STG / "openaq_locations"))
            .withColumn("nname", norm_name(F.regexp_replace("name", r"-\d+$", ""))))
 
 
-def best_match(left, right, lkey, rkey, extra_cond=None, max_dist=6):
+def best_match(left, right, lkey, rkey, same=None, max_dist=6):
     """Exact normalised-name match first; for the rest, the right-side row with the smallest Levenshtein
-    distance (<= max_dist) under extra_cond (e.g. same city). Returns left key -> right key."""
-    exact = left.join(right, left.nname == right.nname).select(lkey, rkey).dropDuplicates([lkey])
-    rest = left.join(exact, lkey, "left_anti")
-    cond = F.levenshtein(rest.nname, right.nname) <= max_dist
-    if extra_cond is not None:
-        cond = cond & extra_cond(rest, right)
-    w = Window.partitionBy(lkey).orderBy(F.levenshtein(rest.nname, right.nname))
-    fuzzy = (rest.join(right, cond).withColumn("rn", F.row_number().over(w)).filter("rn = 1").select(lkey, rkey))
-    return exact.withColumn("match", F.lit("exact")).unionByName(fuzzy.withColumn("match", F.lit("fuzzy")))
+    distance (<= max_dist), optionally requiring column `same` (e.g. city) to be equal. Returns lkey -> rkey.
+    Columns are renamed per side (l_/r_) so Spark never confuses the two sides of the join."""
+    L = left.select(F.col(lkey), F.col("nname").alias("l_nname"), *([F.col(same).alias("l_same")] if same else []))
+    R = right.select(F.col(rkey), F.col("nname").alias("r_nname"), *([F.col(same).alias("r_same")] if same else []))
+    exact = (L.join(R, F.col("l_nname") == F.col("r_nname")).select(lkey, rkey).dropDuplicates([lkey])
+             .withColumn("match", F.lit("exact")))
+    rest = L.join(exact.select(lkey), lkey, "left_anti")
+    dist = F.levenshtein(F.col("l_nname"), F.col("r_nname"))
+    cond = dist <= max_dist
+    if same:
+        cond = cond & (F.col("l_same") == F.col("r_same"))
+    w = Window.partitionBy(lkey).orderBy(dist)
+    fuzzy = (rest.join(R, cond).withColumn("rn", F.row_number().over(w)).filter("rn = 1").select(lkey, rkey)
+             .withColumn("match", F.lit("fuzzy")))
+    return exact.unionByName(fuzzy)
 
 
 # Kaggle -> CPCB (same city required for fuzzy matches)
-k2c = best_match(kag_st.select(F.col("station_id").alias("kaggle_id"), "nname", F.col("city").alias("k_city")),
-                 cpcb_st.select(F.col("station_id").alias("cpcb_id"), "nname", F.col("city").alias("c_city")),
-                 "kaggle_id", "cpcb_id", extra_cond=lambda l, r: l.k_city == r.c_city)
+k2c = best_match(kag_st.select(F.col("station_id").alias("kaggle_id"), "nname", "city"),
+                 cpcb_st.select(F.col("station_id").alias("cpcb_id"), "nname", "city"),
+                 "kaggle_id", "cpcb_id", same="city")
 # CPCB -> OpenAQ location (for coordinates). Only OpenAQ CPCB-network providers are candidates.
 oaq_cpcb = oaq_loc.filter(F.col("provider").isin("CPCB", "caaqm", "data.gov.in"))
 c2o = best_match(cpcb_st.select(F.col("station_id").alias("cpcb_id"), "nname"),
                  oaq_cpcb.select("location_id", "nname"), "cpcb_id", "location_id", max_dist=4)
+k2c, c2o = k2c.cache(), c2o.cache()
 n_k, n_c = kag_st.count(), cpcb_st.count()
 k2c_pd = k2c.groupBy("match").count().toPandas()
 c2o_pd = c2o.groupBy("match").count().toPandas()
@@ -105,14 +115,14 @@ print(f"CPCB stations: {n_c}, matched to an OpenAQ location (coordinates):\n{c2o
 # %%
 # Build the dimension: CPCB stations, plus Kaggle-only stations, plus non-CPCB OpenAQ monitors we downloaded.
 coords = oaq_loc.select("location_id", "lat", "lon")
-dim_cpcb = (cpcb_st.join(c2o.select("cpcb_id", "location_id"), cpcb_st.station_id == F.col("cpcb_id"), "left")
+dim_cpcb = (cpcb_st
+            .join(c2o.select(F.col("cpcb_id").alias("station_id"), "location_id"), "station_id", "left")
             .join(coords, "location_id", "left")
-            .join(k2c.select("kaggle_id", "cpcb_id").withColumnRenamed("cpcb_id", "cid"),
-                  cpcb_st.station_id == F.col("cid"), "left")
+            .join(k2c.select("kaggle_id", F.col("cpcb_id").alias("station_id")), "station_id", "left")
             .select("station_id", "station_name", "city", "state", "lat", "lon", "kaggle_id",
                     F.col("location_id").alias("openaq_id"), "first_year", "last_year")
             .dropDuplicates(["station_id"]))
-kag_only = (kag_st.join(k2c, kag_st.station_id == k2c.kaggle_id, "left_anti")
+kag_only = (kag_st.join(k2c.select(F.col("kaggle_id").alias("station_id")), "station_id", "left_anti")
             .select(F.concat(F.lit("kgl_"), "station_id").alias("station_id"), "station_name", "city", "state",
                     F.lit(None).cast("double").alias("lat"), F.lit(None).cast("double").alias("lon"),
                     F.col("station_id").alias("kaggle_id"), F.lit(None).cast("long").alias("openaq_id"),
@@ -151,63 +161,82 @@ oaq_map = stations.filter("openaq_id IS NOT NULL").select(F.col("openaq_id").ali
 START, END = cfg["dates"]["start"], cfg["dates"]["end"]
 
 
-def clean_air(df, source: str, out_name: str, partition=("year", "month")):
-    pols = [p for p in POLLUTANTS if p in df.columns]
+def clean_one_year(df, pols, out_name, partition):
+    """All rules for one year of one source; appends the result. Returns counts per rule."""
     m = {}
     m["rows_in"] = df.count()
     # keep the configured date range (UTC->IST conversion pushes a few hours into 1 Jan of the next year)
     df = df.filter((F.col("ts") >= F.lit(START).cast("timestamp")) &
                    (F.col("ts") < F.date_add(F.lit(END).cast("date"), 1).cast("timestamp")))
-    m["rows_outside_date_range"] = m["rows_in"] - df.count()
+    n_in_range = df.count()
+    m["rows_outside_date_range"] = m["rows_in"] - n_in_range
     m["values_in"] = sum(count_nonnull(df, pols).values())
 
     # rule 0: rows where every pollutant is missing carry no information
-    any_val = F.greatest(*[F.col(p).isNotNull() for p in pols])
-    df = df.filter(any_val)
-    m["rows_after_empty_drop"] = df.count()
-    m["rule0_empty_rows_dropped"] = m["rows_in"] - m["rows_outside_date_range"] - m["rows_after_empty_drop"]
+    df = df.filter(F.greatest(*[F.col(p).isNotNull() for p in pols]))
+    n_nonempty = df.count()
+    m["rule0_empty_rows_dropped"] = n_in_range - n_nonempty
 
     # rule 1: duplicates on (station_id, ts)
     df = drop_duplicates(df)
-    m["rule1_duplicate_rows_dropped"] = m["rows_after_empty_drop"] - df.count()
+    m["rule1_duplicate_rows_dropped"] = n_nonempty - df.count()
 
     # rule 2: impossible values -> NULL (no window, cheap)
     before = count_nonnull(df, pols)
     df = null_impossible(df, DIWALI, C["pm25_max"])
     after_imp = count_nonnull(df, pols)
     m["rule2_negative_or_pm25_cap_values"] = sum(before.values()) - sum(after_imp.values())
-    m["rule2_pm25_values"] = before["pm25"] - after_imp["pm25"] if "pm25" in pols else 0
+    m["rule2_pm25_values"] = before.get("pm25", 0) - after_imp.get("pm25", 0)
 
     # rule 3: stuck sensors -> NULL
-    df = null_stuck_runs(df, pols, C["stuck_run_hours"])
-    df = df.persist()           # reused by the count below and by the gap step: avoid computing the sort twice
+    df = null_stuck_runs(df, pols, C["stuck_run_hours"]).persist()  # reused twice: compute the sort once
     after_stuck = count_nonnull(df, pols)
     m["rule3_stuck_values"] = sum(after_imp.values()) - sum(after_stuck.values())
     m["rule3_stuck_by_pollutant"] = {p: after_imp[p] - after_stuck[p] for p in pols}
 
-    # rule 4: mark gaps, interpolate gaps <= 3 h
-    df = add_short_gap_rows(df, C["max_interp_gap_hours"])
-    df = interpolate_short_gaps(df, pols, C["max_interp_gap_hours"])
-    # a row still empty after everything (e.g. its only value was stuck) is dropped
-    df = (df.filter(F.greatest(*[F.col(p).isNotNull() for p in pols]))
-            .withColumn("year", F.year("ts")).withColumn("month", F.month("ts")))
-    (df.repartition(*partition).write.mode("overwrite").partitionBy(*partition).parquet(str(CLEAN / out_name)))
+    # rule 4: mark gaps, interpolate gaps <= 3 h; a row still empty afterwards is dropped
+    out = add_short_gap_rows(df, C["max_interp_gap_hours"])
+    out = interpolate_short_gaps(out, pols, C["max_interp_gap_hours"])
+    out = (out.filter(F.greatest(*[F.col(p).isNotNull() for p in pols]))
+              .withColumn("year", F.year("ts")).withColumn("month", F.month("ts")))
+    out.repartition(*partition).write.mode("append").partitionBy(*partition).parquet(str(CLEAN / out_name))
     df.unpersist()
+    return m
 
+
+def clean_air(df, source: str, out_name: str, partition=("year", "month")):
+    """Run the rules ONE YEAR AT A TIME. Why: the window rules sort by station and time; sorting 35 M rows at once
+    spilled ~18 GB of temporary files and filled the laptop's disk. A year is <= 5 M rows and sorts comfortably.
+    (A stuck run or gap that crosses midnight on 31 December is split in two: negligible.)"""
+    pols = [p for p in POLLUTANTS if p in df.columns]
+    shutil.rmtree(CLEAN / out_name, ignore_errors=True)
+    years = sorted(r.year for r in df.select("year").distinct().collect())
+    total, stuck = {}, {}
+    for y in years:
+        t0 = time.time()
+        m = clean_one_year(df.filter(F.col("year") == y), pols, out_name, partition)
+        for k, v in m.items():
+            if isinstance(v, dict):
+                for p, n in v.items():
+                    stuck[p] = stuck.get(p, 0) + n
+            else:
+                total[k] = total.get(k, 0) + v
+        print(f"  {source} {y}: {m['rows_in']:,} rows in, {time.time() - t0:.0f}s")
     out = spark.read.parquet(str(CLEAN / out_name))
-    m["rows_out"] = out.count()
-    final = count_nonnull(out, pols)
-    m["values_out"] = sum(final.values())
+    total["rows_out"] = out.count()
+    total["values_out"] = sum(count_nonnull(out, pols).values())
     agg = out.agg(F.sum("n_interpolated").alias("i"), F.sum(F.col("is_filled_row").cast("int")).alias("r"),
                   F.sum(F.when(F.col("gap_hours_before") > C["max_interp_gap_hours"], 1).otherwise(0)).alias("g")).collect()[0]
-    m["rule4_values_interpolated"] = int(agg["i"] or 0)
-    m["rule4_hour_rows_inserted"] = int(agg["r"] or 0)
-    m["long_gaps_marked"] = int(agg["g"] or 0)
-    m["size_on_disk"] = human_size(dir_size(CLEAN / out_name))
-    record_dq("02_clean", source, **{k: v for k, v in m.items() if not isinstance(v, dict)})
-    for k, v in m.items():
-        print(f"  {k:<36} {v if isinstance(v, dict) else f'{v:,}' if isinstance(v, int) else v}")
-    return out, m
+    total["rule4_values_interpolated"] = int(agg["i"] or 0)
+    total["rule4_hour_rows_inserted"] = int(agg["r"] or 0)
+    total["long_gaps_marked"] = int(agg["g"] or 0)
+    total["size_on_disk"] = human_size(dir_size(CLEAN / out_name))
+    record_dq("02_clean", source, **total)
+    for k, v in total.items():
+        print(f"  {k:<36} {f'{v:,}' if isinstance(v, int) else v}")
+    total["rule3_stuck_by_pollutant"] = stuck
+    print("  stuck values by pollutant:", stuck)
+    return out, total
 
 
 # %% [markdown]
@@ -253,7 +282,7 @@ oaq_hourly = (oaq_long.filter(p.isin(oaq_keep))
               .groupBy("location_id", "ts").pivot("parameter", oaq_keep).agg(F.avg("v"))
               .join(F.broadcast(oaq_map), "location_id", "left")
               .withColumn("station_id", F.coalesce("station_id", F.concat(F.lit("oaq_"), F.col("location_id").cast("string"))))
-              .drop("location_id"))
+              .drop("location_id").withColumn("year", F.year("ts")))
 oaq_clean, oaq_m = clean_air(oaq_hourly, "openaq", "openaq", partition=("year",))
 show_stage_summary(oaq_clean, "clean/openaq", n=5);
 

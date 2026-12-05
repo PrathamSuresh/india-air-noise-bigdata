@@ -66,5 +66,80 @@
       "raw_rows": 5,
       "staged_rows": 5
     }
+  },
+  "02_clean": {
+    "stations_dimension": {
+      "rows": 588,
+      "cpcb": 565,
+      "kaggle": 230,
+      "kaggle_matched_to_cpcb": 222,
+      "with_coordinates": 556
+    },
+    "cpcb_15min_hourly": {
+      "rows_in": 34976798,
+      "rows_outside_date_range": 3231,
+      "values_in": 216891837,
+      "rule0_empty_rows_dropped": 12914757,
+      "rule1_duplicate_rows_dropped": 2063,
+      "rule2_negative_or_pm25_cap_values": 0,
+      "rule2_pm25_values": 0,
+      "rule3_stuck_values": 6888881,
+      "rows_out": 22105633,
+      "values_out": 212657478,
+      "rule4_values_interpolated": 2674329,
+      "rule4_hour_rows_inserted": 112756,
+      "long_gaps_marked": 64180,
+      "size_on_disk": "839.6 MB"
+    },
+    "kaggle_station_hour": {
+      "rows_in": 2589083,
+      "rows_outside_date_range": 0,
+      "values_in": 20544884,
+      "rule0_empty_rows_dropped": 269548,
+      "rule1_duplicate_rows_dropped": 0,
+      "rule2_negative_or_pm25_cap_values": 0,
+      "rule2_pm25_values": 0,
+      "rule3_stuck_values": 1326969,
+      "rows_out": 2207434,
+      "values_out": 19443045,
+      "rule4_values_interpolated": 225130,
+      "rule4_hour_rows_inserted": 10284,
+      "long_gaps_marked": 5724,
+      "size_on_disk": "53.0 MB"
+    },
+    "openaq": {
+      "rows_in": 221561,
+      "rows_outside_date_range": 2,
+      "values_in": 528106,
+      "rule0_empty_rows_dropped": 0,
+      "rule1_duplicate_rows_dropped": 0,
+      "rule2_negative_or_pm25_cap_values": 14948,
+      "rule2_pm25_values": 14497,
+      "rule3_stuck_values": 10779,
+      "rows_out": 220278,
+      "values_out": 561075,
+      "rule4_values_interpolated": 58696,
+      "rule4_hour_rows_inserted": 10879,
+      "long_gaps_marked": 3299,
+      "size_on_disk": "2.0 MB"
+    },
+    "open_meteo": {
+      "rows_in": 675024,
+      "duplicate_rows_dropped": 0,
+      "out_of_range_values": 0,
+      "rows_out": 675024
+    },
+    "firms_modis": {
+      "rows_in": 1577513,
+      "duplicate_rows_dropped": 0,
+      "low_confidence_dropped": 67784,
+      "rows_out": 1509729
+    },
+    "noise_station_month": {
+      "rows_in": 5005,
+      "duplicate_rows_dropped": 0,
+      "out_of_range_rows_dropped": 2,
+      "rows_out": 5003
+    }
   }
 }

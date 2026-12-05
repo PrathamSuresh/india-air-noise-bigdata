@@ -113,17 +113,19 @@ def add_short_gap_rows(df: DataFrame, max_gap_hours: int = 3):
 def interpolate_short_gaps(df: DataFrame, cols, max_gap_hours: int = 3):
     """Linear interpolation of a NULL value when the previous and next real values of the same station are
     at most max_gap_hours+1 hours apart (i.e. at most max_gap_hours missing in between). Adds `n_interpolated`."""
-    w = Window.partitionBy("station_id").orderBy("ts")
-    before = w.rowsBetween(Window.unboundedPreceding, -1)
-    after = w.rowsBetween(1, Window.unboundedFollowing)
+    # Previous value: last non-null over (start .. previous row). Next value: the same thing over the REVERSED
+    # order. Why not first() over (next row .. end)? Spark recomputes an "unbounded following" frame for every
+    # row (O(n^2) per station - it ran for hours); an "unbounded preceding" frame just grows, O(n).
+    before = Window.partitionBy("station_id").orderBy("ts").rowsBetween(Window.unboundedPreceding, -1)
+    after = Window.partitionBy("station_id").orderBy(F.col("ts").desc()).rowsBetween(Window.unboundedPreceding, -1)
     t = F.col("ts").cast("long")
     # phase 1: previous/next non-null value and its time, for every pollutant, in one select
     ctx = []
     for c in cols:
         ctx += [F.last(c, ignorenulls=True).over(before).alias(f"_pv_{c}"),
                 F.last(F.when(F.col(c).isNotNull(), t), ignorenulls=True).over(before).alias(f"_pt_{c}"),
-                F.first(c, ignorenulls=True).over(after).alias(f"_nv_{c}"),
-                F.first(F.when(F.col(c).isNotNull(), t), ignorenulls=True).over(after).alias(f"_nt_{c}")]
+                F.last(c, ignorenulls=True).over(after).alias(f"_nv_{c}"),
+                F.last(F.when(F.col(c).isNotNull(), t), ignorenulls=True).over(after).alias(f"_nt_{c}")]
     tmp = df.select("*", *ctx)
     # phase 2: plain column arithmetic, no windows
     outs, flags = [], []

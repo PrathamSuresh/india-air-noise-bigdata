@@ -311,7 +311,7 @@ to_mongo("stubble_season_yearly", yearly.reset_index().round(2), indexes=["year"
 noise = spark.read.parquet(str(path("staging", "clean") / "noise")).toPandas()
 ev = spark.read.parquet(str(path("staging") / "events")).toPandas()
 ev["date"] = pd.to_datetime(ev["date"])
-diwali_month = {d.year: d.month for d in ev[ev.event == "Diwali"].date}
+diwali_month = {d.year: d.month for d in ev[(ev.event == "Diwali") & (ev.event_type == "festival")].date}
 noise["diwali_month"] = noise.apply(lambda r: diwali_month.get(r.year) == r.month, axis=1)
 ns = (noise.groupby("city").agg(stations=("station_id", "nunique"), day_db=("day_db", "mean"),
                                 night_db=("night_db", "mean"),

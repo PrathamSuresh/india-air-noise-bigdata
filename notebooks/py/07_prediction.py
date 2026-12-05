@@ -90,7 +90,7 @@ feat = (sday
 events = spark.read.parquet(str(path("staging") / "events"))
 cal = events.groupBy(F.col("date").alias("target_date")).agg(
     F.max(F.when(F.col("event_type") == "festival", 1).otherwise(0)).alias("t_festival"), F.lit(1).alias("t_holiday"))
-diwali = events.filter("event = 'Diwali'").select(F.year("date").alias("ty"), F.col("date").alias("dw"))
+diwali = events.filter("event = 'Diwali' AND event_type = 'festival'").select(F.year("date").alias("ty"), F.col("date").alias("dw"))
 feat = (feat.join(F.broadcast(cal), "target_date", "left").fillna({"t_festival": 0, "t_holiday": 0})
         .withColumn("ty", F.year("target_date")).join(F.broadcast(diwali), "ty", "left")
         .withColumn("t_days_from_diwali", F.datediff("target_date", "dw"))

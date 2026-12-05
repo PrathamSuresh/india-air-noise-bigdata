@@ -21,7 +21,7 @@
 # 2. Shows **partition pruning**: "mean PM2.5 per city in November 2023" on the year/month-partitioned Parquet vs a full
 #    scan of the same data as one CSV file.
 #
-# **Inputs:** `processed/observations_enriched`. **Outputs:** `data/benchmark/` (test files, can be deleted),
+# **Inputs:** `processed/observations_enriched`. **Outputs:** `/tmp/benchmark` inside the container (throw-away test files),
 # `reports/figures/08_*.png`, MongoDB `benchmarks`.
 #
 # **Spark UI.** While this notebook runs, open <http://localhost:4040>: the *Jobs* tab lists one job per action
@@ -48,7 +48,10 @@ from src.spark_session import get_spark
 from src.utils import dir_size, human_size, path, save_fig, to_mongo
 
 spark = get_spark("08_benchmark")
-BENCH = path("processed").parent / "benchmark"
+# Test files live INSIDE the container (/tmp/benchmark), not in the project folder: the laptop's C: drive has
+# only a few GB free, and these copies (incl. a multi-GB CSV) are throw-away. They vanish when the container is recreated.
+from pathlib import Path
+BENCH = Path("/tmp/benchmark")
 BENCH.mkdir(parents=True, exist_ok=True)
 obs = spark.read.parquet(str(path("processed") / "observations_enriched"))
 cols = obs.select("station_id", "city", "ts", "hour", "pm25", "pm10", "no2", "year", "month").filter("city IS NOT NULL")

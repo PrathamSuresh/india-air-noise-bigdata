@@ -78,30 +78,34 @@ record_dq("03_join_enrich", "kaggle_vs_cpcb_alignment", best_lag_hours=best_lag,
 # priority 99 so a NULL from CPCB never hides a real value from Kaggle.
 
 # %%
-SRC = [("cpcb", 1, cpcb), ("kaggle", 2, kag.withColumn("ts", F.col("ts") + F.expr(f"make_dt_interval(0, {best_lag})"))),
-       ("openaq", 3, oaq)]
+kag_shifted = kag.withColumn("ts", F.col("ts") + F.expr(f"make_dt_interval(0, {best_lag})"))
+SRC = [("cpcb", 1, cpcb), ("kaggle", 2, kag_shifted), ("openaq", 3, oaq)]
 cols = POLLUTANTS
-parts = []
-for name, prio, df in SRC:
-    sel = [F.col(p) if p in df.columns else F.lit(None).cast("double").alias(p) for p in cols]
-    extra = [F.col(c) if c in df.columns else F.lit(None).cast("double").alias(c)
-             for c in ["temp_c", "rh", "ws", "wd", "rf"]]
-    parts.append(df.select("station_id", "ts", *sel, *extra,
-                           F.coalesce(F.col("n_interpolated"), F.lit(0)).alias("n_interpolated"),
-                           F.lit(name).alias("source"), F.lit(prio).alias("priority")))
-union = parts[0].unionByName(parts[1]).unionByName(parts[2])
-n_union = union.count()
+MET = ["temp_c", "rh", "ws", "wd", "rf"]
 
 
 def pick(c):
     return F.expr(f"min_by({c}, CASE WHEN {c} IS NULL THEN 99 ELSE priority END)").alias(c)
 
 
-obs = (union.groupBy("station_id", "ts")
-       .agg(*[pick(c) for c in cols + ["temp_c", "rh", "ws", "wd", "rf"]],
-            F.expr("min_by(source, CASE WHEN pm25 IS NULL THEN 99 ELSE priority END)").alias("pm25_source"),
-            F.concat_ws("+", F.array_sort(F.collect_set("source"))).alias("sources"),
-            F.expr("min_by(n_interpolated, priority)").alias("n_interpolated")))
+def merged_year(year):
+    """Union the three sources for one year and keep one row per (station, hour)."""
+    parts = []
+    for name, prio, df in SRC:
+        df = df.filter(F.col("year") == year)
+        sel = [F.col(p) if p in df.columns else F.lit(None).cast("double").alias(p) for p in cols]
+        extra = [F.col(c) if c in df.columns else F.lit(None).cast("double").alias(c) for c in MET]
+        parts.append(df.select("station_id", "ts", *sel, *extra,
+                               F.coalesce(F.col("n_interpolated"), F.lit(0)).alias("n_interpolated"),
+                               F.lit(name).alias("source"), F.lit(prio).alias("priority")))
+    union = parts[0].unionByName(parts[1]).unionByName(parts[2])
+    obs = (union.groupBy("station_id", "ts")
+           .agg(*[pick(c) for c in cols + MET],
+                F.expr("min_by(source, CASE WHEN pm25 IS NULL THEN 99 ELSE priority END)").alias("pm25_source"),
+                F.concat_ws("+", F.array_sort(F.collect_set("source"))).alias("sources"),
+                F.expr("min_by(n_interpolated, priority)").alias("n_interpolated")))
+    return union, obs
+
 
 # %% [markdown]
 # ## 3 · Small dimension tables (all broadcast)
@@ -115,7 +119,7 @@ cal = (events.groupBy("date")
             F.concat_ws(" / ", F.collect_set("event")).alias("events"))
        .withColumn("festival", F.when(F.col("festival") == "", None).otherwise(F.col("festival")))
        .withColumn("is_holiday", F.lit(True)))
-diwali = events.filter("event = 'Diwali'").select(F.year("date").alias("year"), F.col("date").alias("diwali_date"))
+diwali = events.filter("event = 'Diwali' AND event_type = 'festival'").select(F.year("date").alias("year"), F.col("date").alias("diwali_date"))
 
 # Fires: daily MODIS detections in the Punjab + Haryana box (stubble burning region upwind of Delhi in Oct-Nov)
 box = cfg["sources"]["stubble_box"]
@@ -140,12 +144,15 @@ weather = (spark.read.parquet(str(CLEAN / "weather"))
 st = stations.select("station_id", "station_name", "city", "state", "lat", "lon", "is_focus_city")
 
 # %% [markdown]
-# ## 4 · Join everything and add features
+# ## 4 · Join everything and add features (written one year at a time)
 
 # %%
 season = (F.when(F.col("month").isin(12, 1, 2), "winter").when(F.col("month").isin(3, 4, 5), "summer")
           .when(F.col("month").isin(6, 7, 8, 9), "monsoon").otherwise("post_monsoon"))
-enriched = (obs
+
+
+def enrich(obs):
+    return (obs
             .join(F.broadcast(st), "station_id", "left")
             .withColumn("date", F.to_date("ts"))
             .withColumn("year", F.year("ts")).withColumn("month", F.month("ts"))
@@ -162,10 +169,24 @@ enriched = (obs
             .withColumnRenamed("phase", "lockdown_phase").drop("start_date", "end_date")
             .join(F.broadcast(fires_daily), "date", "left")
             .join(F.broadcast(noise_cm), ["city", "year", "month"], "left")
-            .join(weather, ["city", "ts"], "left"))          # ~0.7 M rows: Spark decides (likely broadcast too)
+            .join(weather, ["city", "ts"], "left"))      # weather (~0.7 M rows) is joined by city + hour
 
-(enriched.repartition("year", "month")
- .write.mode("overwrite").partitionBy("year", "month").parquet(str(PROC / "observations_enriched")))
+
+# One year at a time (same reason as in 02: keep each shuffle small on a laptop disk).
+import shutil
+import time
+OUT = PROC / "observations_enriched"
+shutil.rmtree(OUT, ignore_errors=True)
+n_union = 0
+years = sorted(r.year for r in cpcb.select("year").distinct().union(kag.select("year").distinct())
+               .union(oaq.select("year").distinct()).distinct().collect())
+for y in years:
+    t0 = time.time()
+    union, obs = merged_year(y)
+    n_union += union.count()
+    (enrich(obs).repartition("month")
+     .write.mode("append").partitionBy("year", "month").parquet(str(OUT)))
+    print(f"{y}: done in {time.time() - t0:.0f}s")
 
 # %%
 oe = spark.read.parquet(str(PROC / "observations_enriched"))
