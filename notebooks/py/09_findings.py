@@ -118,7 +118,7 @@ med = lk.groupby("pollutant").change_pct.median().reindex(["no2", "co", "pm10", 
 fig, ax = plt.subplots(figsize=(8, 4))
 ax.bar([p.upper() for p in med.index], med.values, color=["#C44E52" if v < 0 else "#4C72B0" for v in med.values])
 for i, v in enumerate(med.values):
-    ax.text(i, v + (2 if v >= 0 else -5), f"{v:.0f}%", ha="center", fontsize=9)
+    ax.text(i, v / 2, f"{v:.0f}%", ha="center", va="center", fontsize=10, color="white", fontweight="bold")  # inside the bar
 ax.axhline(0, c="k", lw=0.8); ax.set_ylabel("median % change across cities")
 ax.set_title(f"Lockdown 1 (25 Mar–14 Apr 2020) vs 2018–19, {lk.city.nunique()} cities")
 save_fig(fig, "fig4_lockdown"); plt.show()

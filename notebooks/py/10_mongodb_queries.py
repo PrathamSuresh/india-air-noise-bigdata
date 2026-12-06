@@ -65,13 +65,16 @@ pipeline = [
 pd.DataFrame(db.diwali_effect.aggregate(pipeline))
 
 # %% [markdown]
-# ## 4 · Lockdown: which pollutant fell most in Lockdown 1? (aggregation with `$median`-like logic via `$avg`)
+# ## 4 · Lockdown: which pollutant fell most in Lockdown 1? (`$group` with `$avg` and `$median`)
+# The mean is pulled by a few cities with odd values (e.g. Chennai PM10 +360 %, probably an instrument change); the median
+# (MongoDB 7 `$median` accumulator) is robust to them and matches notebook 05. Same reason we report medians there.
 
 # %%
 pipeline = [
     {"$match": {"phase": "Lockdown 1"}},
-    {"$group": {"_id": "$pollutant", "cities": {"$sum": 1}, "avg_change_pct": {"$avg": "$change_pct"}}},
-    {"$sort": {"avg_change_pct": 1}},
+    {"$group": {"_id": "$pollutant", "cities": {"$sum": 1}, "avg_change_pct": {"$avg": "$change_pct"},
+                "median_change_pct": {"$median": {"input": "$change_pct", "method": "approximate"}}}},
+    {"$sort": {"median_change_pct": 1}},
 ]
 pd.DataFrame(db.lockdown_effect.aggregate(pipeline))
 

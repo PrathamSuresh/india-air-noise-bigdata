@@ -1,7 +1,7 @@
 # VIVA NOTES — Urban Air & Noise Analytics for Indian Cities
 
 Plain-language explanations of every design decision, with the questions an examiner is likely to ask.
-Numbers marked ⟨…⟩ are filled from the actual run (see `reports/findings.json` and `reports/data_quality_report.md`).
+All numbers come from the actual run (see `reports/findings.json`, `reports/data_quality_report.md` and MongoDB).
 
 ---
 
@@ -21,7 +21,7 @@ Pipeline: `download → 01 ingest → 02 clean → 03 join/enrich → 04 aggrega
 
 | V | What it means | In this project |
 |---|---|---|
-| **Volume** | too much data for one machine's RAM / one program | 139 M raw 15-min rows (3.8 GB compressed Parquet, ~25 GB as CSV), 35 M station-hours after resampling; pandas runs out of memory on the full table (see benchmark) |
+| **Volume** | too much data for one machine's RAM / one program | 139 M raw 15-min rows (3.8 GB as compressed Parquet), 35 M station-hours after resampling; pandas runs out of memory on the full table (see benchmark) |
 | **Velocity** | data keeps arriving | CPCB publishes every 15 min from ~550 stations; FIRMS daily; the scripts are incremental (skip what exists) so they can be re-run to add new data |
 | **Variety** | different formats and shapes | Parquet (CPCB), gzipped wide CSV (AQI: 24 hour columns), CSV (Kaggle, FIRMS), 11,000 tiny gzip CSVs (OpenAQ), JSON API (Open-Meteo, OpenAQ), hand-made CSV (calendar); hourly vs monthly vs point (fires) data; UTC vs IST |
 | **Veracity** | data quality / trust | negative concentrations, frozen sensors repeating a value for hours, gaps, NaN vs NULL, duplicate hours, three sources for the same station that must be reconciled, station names spelled differently |
@@ -50,9 +50,12 @@ Spark gets half of that; the rest is for Python workers, MongoDB and the OS. Set
 ### Why Spark and not pandas?
 pandas loads the **whole table into RAM** in one process and uses one CPU core. Spark splits data into **partitions**,
 processes them in parallel on all cores, and streams through data larger than memory (spilling to disk if needed).
-Our benchmark (notebook 08) shows: ⟨benchmark result: pandas time/memory vs Spark at 100k/1M/10M/full⟩.
-For small data pandas is *faster* (Spark has start-up and scheduling overhead) — Spark wins when data grows. The same
-code also runs unchanged on a cluster of many machines (`master("local[*]")` → `master("yarn")`).
+Our benchmark (notebook 08, mean PM2.5 per city × hour) shows both sides honestly. With 3 columns, pandas is *faster*
+at every size (22.4 M rows: pandas 9.3 s / 1.4 GB, Spark 24.8 s / 1.8 GB), because Spark pays a fixed cost per job
+(planning, starting tasks, a shuffle). But when the **whole table** (53 columns) is loaded, pandas passes 3.5 GB and
+is killed, while Spark finishes in 30 s at 1.5 GB: it reads only the needed columns and streams rows through partial
+aggregates. And only Spark's code would run unchanged on a cluster when the data outgrows one machine.
+(`master("local[*]")` → `master("yarn")` is the only change needed to move to a cluster.)
 
 **Q: What is local mode?** Driver and executors run inside one JVM on one machine; `[*]` = use all cores as parallel
 task slots. It is a real Spark engine, just with one machine.
@@ -85,7 +88,8 @@ partitions, e.g. for `groupBy`). Each stage runs one **task per partition**. See
 Data is written in folders `year=2023/month=11/…`. A query with `WHERE year = 2023 AND month = 11` reads **only that
 folder** — Spark skips the rest without opening it (**partition pruning**). Most of our questions are about time
 periods (a Diwali week, a lockdown phase, a test year), so time is the natural partition key. Month is fine-grained
-enough to prune well but not so fine that we get thousands of tiny files. Benchmark: ⟨pruned query time vs full CSV scan⟩.
+enough to prune well but not so fine that we get thousands of tiny files. Benchmark: one month (Nov 2023) from partitioned Parquet takes **1.0 s** (1 of 137 files read; `PartitionFilters` in
+`explain()`), the same query over all months 12.9 s, and over a gzip CSV copy 14.8 s.
 
 **Q: Why not partition by station?** ~600 stations × 11 years would create far too many small files ("small-files
 problem" — we hit it with OpenAQ: 11,000 tiny files took Spark 30+ minutes just to list).
@@ -140,16 +144,22 @@ flagged. All windows share the same partitioning (station) and ordering (time), 
 
 **Station ID mapping:** names differ only in punctuation (`"Secretariat, Amaravati - APPCB"` vs
 `"Secretariat Amaravati APPCB"`), so we compare lower-case letters+digits; leftovers are matched to the closest name
-(Levenshtein edit distance) in the same city. ⟨match rates⟩.
+(Levenshtein edit distance) in the same city. Result: **222 of 230 Kaggle stations** matched to a CPCB station;
+**541 of 565 CPCB stations** got coordinates from OpenAQ; 588 stations in the final dimension. OpenAQ monitors within
+0.5 km of a CPCB station were dropped as the *same instrument* published twice (6 found, PM2.5 r ≈ 0.96 with the twin).
 
 ### 03 Join & enrich
 **Merging sources:** one row per (station, hour). If two sources have a value, priority **CPCB archive > Kaggle > OpenAQ**
 (`min_by(value, priority)` per pollutant, NULL gets priority 99 so it never hides a real value). We first checked that
-Kaggle and CPCB timestamps align by correlating PM2.5 at lags −3…+3 hours ⟨best lag, r⟩.
+Kaggle and CPCB timestamps align by correlating PM2.5 at lags −6…+6 hours. **This check found a real bug:** the first
+run peaked at a 4–5 h shift — the CPCB archive says UTC but actually stores Indian time. After re-reading it as IST
+the best lag is 0/−1 h (r = 0.984 / 0.986; the half-hour tie comes from averaging 15-min readings into hours).
+Lesson for the viva: *never trust a timezone label — test it with the data* (here also: ozone peaked at 19 h
+before the fix, which is physically impossible; photochemistry peaks it at 14–15 h).
 
 **What is a broadcast join and why?** A normal (sort-merge) join shuffles *both* tables over the network/disk by the
 join key. If one side is tiny (stations ≈ 600 rows, calendar ≈ 230 rows, lockdown 5 rows, daily fires ≈ 4,000 rows),
-Spark copies the small table to every task and joins locally — the 35 M-row table never moves. We force it with
+Spark copies the small table to every task and joins locally — the 22 M-row hourly table never moves. We force it with
 `F.broadcast()`; Spark also does it automatically below `spark.sql.autoBroadcastJoinThreshold` (10 MB).
 
 **Joins by grain:** weather by city + hour; noise by city + month (noise data is monthly and area-level); fires as a
@@ -163,19 +173,32 @@ A day counts only with ≥ 16 of 24 hours (75 %, CPCB's own rule) so a day with 
 good by accident. **Q: SQL or DataFrame API — which is faster?** Same: both compile to the same Catalyst plan (`explain()`).
 
 ### 05 Patterns & events (RQ 1–6, 9)
-* **Worst cities / times:** ⟨top cities⟩. Daily curve: PM2.5 peaks at night/early morning because the **boundary layer**
+* **Worst cities / times:** worst long-run PM2.5 (2015–2025 mean): Byrnihat (128, only 2023+), **Delhi 111**, Ghaziabad
+  107, Gurugram 106, Faridabad 102, Patna 100 — the Indo-Gangetic Plain dominates; cleanest: Aizawl 14, Gangtok 16.
+  101 of 133 cities with ≥ 6 years have a falling trend (Lucknow −7.4, Delhi −3.3 µg/m³ per year). Worst hour: 21–23 h
+  in Delhi, Lucknow, Bengaluru, Hyderabad; best: 15–17 h. Daily curve: PM2.5 peaks at night/early morning because the **boundary layer**
   (the mixed layer of air near the ground) collapses after sunset and traps emissions; by afternoon the sun heats the
   ground, the layer grows to 1–3 km and dilutes pollution. Winter is worst for the same reason plus calm winds and
   biomass burning; monsoon rain washes particles out ("wet deposition").
-* **Diwali:** ⟨median jump, recovery⟩.
+* **Diwali:** median jump from the week before to the peak (Diwali day or the day after) is **+67 %** across 1,375
+  city-years; levels return to the pre-Diwali value within 7 days in 71 % of cases. Southern cities jump most in %
+  (Chennai median +236 %) partly because their normal level is low, so the same smoke is a bigger %.
+  Lockdown result: Lockdown 1 vs the same dates in 2018–19, median over cities: PM2.5 −47 %, PM10 −53 %, NO2 −49 %,
+  SO2 −31 %, CO −32 %, O3 only −15 % (and up in Kolkata, +61 %).
 * **Lockdown:** compared with the *same calendar dates* in 2018–2019 to remove the seasonal effect. **NO2 fell most**
   because it comes from vehicle engines and lasts only hours, so it tracks traffic immediately. PM2.5 fell less because
   much of it is regional/secondary (formed in the air over days from gases) and from sources that did not stop
   (cooking fires, dust, power plants). **O3 often rose:** less NO to destroy ozone (NO + O3 → NO2, "titration").
-* **Weather:** Spearman correlations ⟨…⟩. Correlation is not causation: winter combines cold, calm and a low boundary layer.
-* **Stubble burning:** fires in Punjab/Haryana vs Delhi PM2.5 at lags 0–3 days ⟨best lag⟩ — smoke takes 1–2 days to
+* **Weather:** Spearman correlations of daily PM2.5 (all focus cities): rain −0.59, humidity −0.50, wind −0.39,
+  boundary-layer height −0.29, temperature −0.27 (Delhi: temperature −0.56, BLH −0.43). Correlation is not causation: winter combines cold, calm and a low boundary layer.
+* **Stubble burning:** fires in Punjab/Haryana vs Delhi PM2.5 at lags 0–3 days: in the burning season (15 Oct–30 Nov) r rises from 0.21 (same day) to 0.28 (3 days
+  later) — a real but modest link; fires are one source among many. Punjab/Haryana fire counts fell from ~20,000 (2021)
+  to ~4,100 (2025) while Delhi's burning-season PM2.5 stayed around 190 µg/m³ — fewer fires alone did not clean the
+  air (caveat: MODIS counts can miss fires lit after the satellite's afternoon pass) — smoke takes 1–2 days to
   travel ~300 km with the north-westerly winds.
-* **Noise:** CPCB limits (day/night dB(A)): industrial 75/70, commercial 65/55, residential 55/45, silence 50/40 ⟨exceedance⟩.
+* **Noise:** CPCB limits (day/night dB(A)): industrial 75/70, commercial 65/55, residential 55/45, silence 50/40. Share of station-months above the limit: day 60–92 %, night 69–93 % depending on city (Chennai
+  and Delhi highest); residential and silence zones are 9–17 dB above their limits on average. Noise data is monthly and ends in 2018, so
+  the Diwali-month change is small (−1 … +1.5 dB) — a monthly mean hides one loud night.
 
 ### 06 Clustering
 **Features per station:** the *shape* of its daily PM2.5 curve (24 values divided by the station mean), NO2 shape in
@@ -183,8 +206,17 @@ good by accident. **Q: SQL or DataFrame API — which is faster?** Same: both co
 no unit dominates; missing pollutants filled with the median.
 **How K was chosen:** ran K = 2…10; **elbow** (where adding clusters stops reducing the within-cluster sum of squares
 much) and **silhouette** (−1…1: how much closer a station is to its own cluster than to the nearest other). Picked the
-best silhouette for K ≥ 3 ⟨K, silhouette⟩ — K = 2 usually just splits clean vs dirty.
-**What each cluster means:** ⟨cluster table⟩.
+best silhouette for K ≥ 3: **K = 3, silhouette 0.27** (K = 2 had 0.32 but just splits clean vs dirty). A silhouette
+around 0.2–0.3 means the groups overlap — station profiles form a continuum, not sharp types.
+**What each cluster means** (541 stations):
+
+| Cluster | Stations | PM2.5 | Winter/monsoon ratio | Typical places |
+|---|---|---|---|---|
+| cleaner (mostly southern / coastal) | 187 | 37 | 2.5 | Mumbai, Chennai, Hyderabad, Bengaluru |
+| moderate urban background | 150 | 52 | 3.1 | Lucknow, Jaipur, Nagpur, Gwalior; Rajasthan, Bihar, MP |
+| high PM, winter smog (mostly Indo-Gangetic) | 204 | 68 | 3.3 | Delhi, Kolkata, UP, Haryana + Mumbai/Thane hotspots |
+
+Names come from rules on the cluster centres (real units vs the all-station median), not from geography.
 
 **Q: Why K-Means?** Simple, scalable (Spark MLlib), and the features are numeric and standardised. Limitations: assumes
 round clusters of similar size; result depends on K and the random start (fixed `seed=42`).
@@ -197,12 +229,26 @@ days), other pollutants today, today's weather, fires today/yesterday, target-da
 **Why split by time:** consecutive days are highly correlated. A random split puts 14 March in training and 15 March in
 testing — the model "peeks" at the answer through its neighbours and looks unrealistically good. Real forecasting
 never has future data, so we train on ≤ 2022 and test on 2023 onward.
-**Metrics:** MAE (average absolute error, in µg/m³ — easy to explain) and RMSE (punishes big misses more) ⟨results⟩.
+**Metrics:** MAE (average absolute error, in µg/m³ — easy to explain) and RMSE (punishes big misses more). Test 2023–2025 (101,800 station-days):
+
+| Model | MAE | RMSE | R² |
+|---|---|---|---|
+| Baseline: tomorrow = today | 14.29 | 27.29 | 0.82 |
+| GBTRegressor | 14.64 | 26.90 | 0.83 |
+| **RandomForestRegressor** | **13.57** | **25.12** | **0.85** |
+
+**Honest reading:** persistence is a very strong baseline (pollution changes slowly). Random Forest is 5 % better on
+MAE and 8 % on RMSE, mostly in Delhi (MAE 23.2 vs 25.2); in the southern cities it only ties. GBT improves RMSE but
+not MAE: its squared-error loss chases the big winter spikes. **Q: Is that a failure?** No — beating persistence at
+all needs weather and calendar information; a real forecast would add *tomorrow's* weather forecast.
 
 ### 08 Benchmark
 Same city × hour aggregation with pandas and PySpark at 100 k, 1 M, 10 M and all rows; time + peak memory. pandas runs
 in a child process killed above 3.5 GB so an out-of-memory crash is *recorded* instead of killing the container.
-Partition pruning: one month from partitioned Parquet vs a full CSV scan ⟨numbers⟩.
+Partition pruning: one month from partitioned Parquet 1.0 s vs 12.9 s for all months and 14.8 s for a CSV scan.
+Listing the 132 partition folders takes ~11 s on the Windows bind mount: a one-off cost per `spark.read`, so it is
+timed separately. **Q: pandas was faster, so why Spark?** Fixed per-job overhead dominates small data; Spark wins on
+memory (whole-table run), pruning, and scale-out.
 
 ---
 

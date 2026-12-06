@@ -79,15 +79,16 @@ for label, n in SIZES.items():
 PANDAS_CODE = r"""
 import sys, time, resource, pandas as pd
 t0 = time.time()
-df = pd.read_parquet(sys.argv[1], columns=["city", "hour", "pm25"])
+cols = None if sys.argv[2] == "all" else ["city", "hour", "pm25"]   # "all" = load the whole table, as an analyst often does
+df = pd.read_parquet(sys.argv[1], columns=cols)
 res = df.groupby(["city", "hour"])["pm25"].mean()
 print(len(df), len(res), time.time() - t0, resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024)
 """
 
 
-def run_pandas(folder):
+def run_pandas(folder, columns="3"):
     """Run pandas in a child process; poll its memory and kill it above MEM_LIMIT."""
-    p = subprocess.Popen([sys.executable, "-c", PANDAS_CODE, str(folder)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    p = subprocess.Popen([sys.executable, "-c", PANDAS_CODE, str(folder), columns], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     proc, peak, killed = psutil.Process(p.pid), 0, False
     t0 = time.time()
     while p.poll() is None:
@@ -141,6 +142,14 @@ for label in SIZES:
     rows.append({"size": label, "rows": SIZES[label], "engine": "pandas", **pdres})
     print(f"{label:>5}: spark {s['seconds']:6.2f}s  {human_size(s['peak_bytes']):>9} | "
           f"pandas {pdres['seconds']:6.2f}s {human_size(pdres['peak_bytes']):>9} {pdres['status']}")
+# Extra scenario: load the WHOLE enriched table (all 53 columns) and run the same group-by. pandas must materialise
+# every column in RAM; Spark's Parquet reader still reads only city/hour/pm25 (column pruning), so its job is unchanged.
+s = run_spark(FOLDER["full"])
+pdres = run_pandas(FOLDER["full"], columns="all")
+rows.append({"size": "full, all columns", "rows": N_FULL, "engine": "PySpark", **{k: s[k] for k in ("status", "seconds", "peak_bytes")}})
+rows.append({"size": "full, all columns", "rows": N_FULL, "engine": "pandas", **pdres})
+print(f"full, all columns: spark {s['seconds']:6.2f}s {human_size(s['peak_bytes']):>9} | "
+      f"pandas {pdres['seconds']:6.2f}s {human_size(pdres['peak_bytes']):>9} {pdres['status']}")
 bench = pd.DataFrame(rows)
 bench["peak_gb"] = bench.peak_bytes / 1024 ** 3
 print(bench.round(3).to_string(index=False))
@@ -173,13 +182,17 @@ def timed(fn, reps=3):
     return best
 
 
-q_parquet = lambda: (spark.read.parquet(str(path("processed") / "observations_enriched"))
-                     .filter("year = 2023 AND month = 11").groupBy("city").agg(F.avg("pm25")).collect())
-q_csv = lambda: (spark.read.csv(str(csv_dir), header=True, schema=csv_schema)
-                 .filter("year = 2023 AND month = 11").groupBy("city").agg(F.avg("pm25")).collect())
-q_parquet_full = lambda: (spark.read.parquet(str(path("processed") / "observations_enriched"))
-                          .groupBy("city").agg(F.avg("pm25")).collect())
+# spark.read.parquet() lists every year=/month= folder to discover partitions. Over the Windows bind mount that
+# listing alone is slow, so it is timed separately and the DataFrames are created once (the listing is cached).
+t0 = time.time()
+pq_df = spark.read.parquet(str(path("processed") / "observations_enriched"))
+t_list = time.time() - t0
+csv_df = spark.read.csv(str(csv_dir), header=True, schema=csv_schema)
+q_parquet = lambda: pq_df.filter("year = 2023 AND month = 11").groupBy("city").agg(F.avg("pm25")).collect()
+q_csv = lambda: csv_df.filter("year = 2023 AND month = 11").groupBy("city").agg(F.avg("pm25")).collect()
+q_parquet_full = lambda: pq_df.groupBy("city").agg(F.avg("pm25")).collect()
 t_pq, t_csv, t_full = timed(q_parquet), timed(q_csv, reps=2), timed(q_parquet_full, reps=2)
+print(f"partition discovery (listing {len(list((path('processed') / 'observations_enriched').glob('year=*/month=*')))} folders): {t_list:.2f}s")
 spark.read.parquet(str(path("processed") / "observations_enriched")).filter("year = 2023 AND month = 11") \
     .groupBy("city").agg(F.avg("pm25")).explain()
 part_files = len(list((path("processed") / "observations_enriched" / "year=2023" / "month=11").glob("*.parquet")))
@@ -187,17 +200,18 @@ all_files = len(list((path("processed") / "observations_enriched").rglob("*.parq
 print(f"Parquet, partition pruned (1 month): {t_pq:.2f}s, files read {part_files} of {all_files}")
 print(f"Parquet, all months:                 {t_full:.2f}s")
 print(f"CSV, full scan + filter:             {t_csv:.2f}s")
-prune = pd.DataFrame([{"query": "Nov 2023 – partitioned Parquet (pruned)", "seconds": t_pq},
-                      {"query": "all data – Parquet", "seconds": t_full},
-                      {"query": "Nov 2023 – CSV full scan", "seconds": t_csv}])
+prune = pd.DataFrame([{"query": "Nov 2023: Parquet, pruned", "seconds": t_pq},
+                      {"query": "all months: Parquet", "seconds": t_full},
+                      {"query": "Nov 2023: CSV full scan", "seconds": t_csv}])
 
 # %%
-fig, ax = plt.subplots(1, 3, figsize=(17, 4.3))
+fig, ax = plt.subplots(1, 4, figsize=(22, 4.3))
+scale = bench[bench["size"] != "full, all columns"]
 for eng, c in [("PySpark", "#C44E52"), ("pandas", "#4C72B0")]:
-    b = bench[(bench.engine == eng) & (bench.status == "ok")]
+    b = scale[(scale.engine == eng) & (scale.status == "ok")]
     ax[0].plot(b.rows, b.seconds, marker="o", c=c, label=eng)
     ax[1].plot(b.rows, b.peak_gb, marker="o", c=c, label=eng)
-    oom = bench[(bench.engine == eng) & (bench.status != "ok")]
+    oom = scale[(scale.engine == eng) & (scale.status != "ok")]
     for r in oom.itertuples():
         ax[0].scatter([r.rows], [r.seconds], marker="x", s=120, c=c); ax[0].annotate("OOM", (r.rows, r.seconds))
 for a in ax[:2]:
@@ -205,14 +219,38 @@ for a in ax[:2]:
 ax[0].set_ylabel("seconds"); ax[0].set_title("city × hour mean PM2.5: wall time")
 ax[1].set_ylabel("peak memory (GB)"); ax[1].set_title("peak memory"); ax[1].axhline(MEM_LIMIT / 1024 ** 3, ls="--", c="gray")
 ax[2].barh(prune["query"], prune.seconds, color=["#55A868", "#8172B2", "#DD8452"])
-ax[2].set_xlabel("seconds"); ax[2].set_title("Partition pruning")
-save_fig(fig, "08_benchmark"); plt.show()
+ax[2].set_xlabel("seconds (query only; partition discovery timed separately)"); ax[2].set_title("Partition pruning")
+wide = bench[bench["size"] == "full, all columns"].set_index("engine")
+bars = ax[3].bar(wide.index, wide.peak_gb, color=["#C44E52" if e == "PySpark" else "#4C72B0" for e in wide.index])
+for bar, (eng, r) in zip(bars, wide.iterrows()):
+    label = f"{r.seconds:.0f}s, " + ("OK" if r.status == "ok" else "OOM-killed")
+    ax[3].annotate(label, (bar.get_x() + bar.get_width() / 2, r.peak_gb),
+                   ha="center", va="bottom")
+ax[3].axhline(MEM_LIMIT / 1024 ** 3, ls="--", c="gray"); ax[3].set_ylabel("peak memory (GB)")
+ax[3].set_title(f"Whole table ({N_FULL / 1e6:.1f} M rows × all columns)")
+fig.tight_layout(); save_fig(fig, "08_benchmark"); plt.show()
+
+# %% [markdown]
+# ### How to read the results (honest version for the viva)
+# * **When the data fits in RAM, pandas is faster on one laptop.** Spark pays a fixed cost per job (planning, starting
+#   tasks, a shuffle for `groupBy`, Python ↔ JVM hand-off) that pandas does not. Three columns of the full table fit
+#   in about 1.5 GB, so pandas never struggles in the narrow test.
+# * **Spark's memory stays flat; pandas' grows with the data.** pandas must hold every row of every loaded column in RAM.
+#   Loading the whole table (all columns), as one often does in exploration, is where pandas hits the memory limit,
+#   while Spark runs the same job unchanged because its Parquet reader only reads the columns the query needs
+#   (**column pruning**) and streams the rows through partial aggregates.
+# * **The real reason for Spark is scale-out:** the same code runs on a cluster when data outgrows one machine; pandas
+#   cannot. On a single laptop over a Windows bind mount, file I/O dominates every Spark timing here.
+# * **Partition pruning:** filtering on `year`/`month` makes Spark open only that month's folder (see
+#   `PartitionFilters` in the plan). Discovering the partitions (listing ~130 folders) is a one-off cost per
+#   `spark.read`; it is timed separately so it does not hide the scan difference.
 
 # %%
 to_mongo("benchmarks", pd.concat([bench.assign(kind="scaling"),
                                   prune.assign(kind="partition_pruning", engine="PySpark")]).round(4))
 (path("processed") / "benchmark_results.json").write_text(json.dumps(
     {"scaling": bench.round(3).to_dict("records"), "pruning": prune.round(3).to_dict("records"),
+     "partition_discovery_seconds": round(t_list, 3),
      "files_read_pruned": part_files, "files_total": all_files}, indent=2, default=str))
 
 # %%

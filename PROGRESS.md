@@ -1,9 +1,37 @@
 # PROGRESS — overnight build log
 
 ## What Pratham needs to do in the morning
-_(final list is written at the end of the run — see bottom of this section if the run is still going)_
+**All stages 0–10, README, VIVA_NOTES and the data-quality report are done and committed. Nothing was pushed.**
 
-- Nothing is blocking yet. Run still in progress.
+1. **Free up disk space on C: (important).** C: has only ~1.6 GB free. Docker's virtual disk
+   `C:\Users\prath\AppData\Local\Docker\wsl\disk\docker_data.vhdx` has grown to **~31 GB**. Most of that is space Spark
+   used and freed, but the file never shrinks on its own. Compacting it needs admin rights, which this session did not
+   have. In an **Administrator PowerShell**, with Docker Desktop quit:
+   ```powershell
+   wsl --shutdown
+   Optimize-VHD -Path "$env:LOCALAPPDATA\Docker\wsl\disk\docker_data.vhdx" -Mode Full
+   ```
+   If `Optimize-VHD` is missing (it needs the Hyper-V tools), use `diskpart` instead:
+   `select vdisk file="C:\Users\prath\AppData\Local\Docker\wsl\disk\docker_data.vhdx"`, `attach vdisk readonly`,
+   `compact vdisk`, `detach vdisk`, `exit`. Then start Docker Desktop and run `docker compose up -d`.
+   MongoDB's results are in a named volume inside that disk; compacting does not delete them.
+2. **Review and push** when happy: `git log --oneline` (11 commits after the spec), then `git push`.
+   I checked that `.env` was never committed and that no key value appears in any tracked file.
+3. **Look at the results:** Jupyter at <http://localhost:8888> (token `bigdata`). The notebooks in `notebooks/` are
+   saved with their outputs. The interactive cluster map is `reports/figures/06_clusters_map.html`. For your viva,
+   start with `README.md` and `reports/VIVA_NOTES.md`.
+4. **Optional exact rebuild (only if you have ~20 GB free).** To stay within the disk, years 2015–2024 of the CPCB
+   hourly table were time-corrected in place (`src/fix_cpcb_timezone.py`, −5 h shift) instead of rebuilt from the
+   15-min files. The raw files and some intermediate tables were deleted (all regenerable; see problems 15–16 below).
+   The effect is tiny: CPCB vs Kaggle r = 0.986. For a byte-exact rebuild:
+   `python -m src.download.cpcb`, `python -m src.download.kaggle_data`, then run 01 with `REBUILD_CPCB = True`,
+   02 and 03 with `RESUME = False`, then 04–10.
+5. **Things worth deciding for the report:**
+   - Byrnihat ranks #1 on only 3 years of data. Either keep it with that caveat (as the README does) or require
+     ≥ 5 years for the ranking.
+   - The prediction gain over the baseline is modest (−5 % MAE). That is honest, and the notes explain why.
+6. **No action needed:** NASA FIRMS worked through the API (no archive request was needed), and every source
+   downloaded successfully.
 
 ## Status by stage
 | Stage | Status | Notes |
@@ -18,9 +46,9 @@ _(final list is written at the end of the run — see bottom of this section if 
 | 06 clustering | ✅ done | 541 stations, K=3 (silhouette 0.27; K=2 rejected as too coarse); cleaner south/coast, moderate background, high-PM winter smog |
 | 07 prediction | ✅ done | 138k train / 102k test station-days; RF MAE 13.57 vs baseline 14.29 (−5%), RMSE −8%; GBT not better than baseline on MAE |
 | 08 benchmark | ⏳ | |
-| 09 findings | ⏳ | |
-| 10 MongoDB queries | ⏳ | |
-| README / VIVA_NOTES | ⏳ | |
+| 09 findings | ✅ done | fig1–fig6 + `reports/findings.json` (read back from MongoDB) |
+| 10 MongoDB queries | ✅ done | 18 collections; find / aggregate (`$group`, `$median`) / index + `explain()` examples |
+| README / VIVA_NOTES | ✅ done | README with data table, mermaid pipeline, 6 charts, benchmark, reproduce steps, limitations |
 
 ## Machine facts found at start (2026-12-06, ~02:00 IST)
 - Docker Desktop: 8 CPUs, **8 GB RAM** for the WSL VM (half of the 16 GB laptop) → `spark.driver.memory = 4g`
@@ -39,7 +67,7 @@ _(final list is written at the end of the run — see bottom of this section if 
 | 6 | NASA FIRMS MODIS | ✅ | 1,577,513 fire detections | 71 MB | 2015–2025 | via area API (5-day windows), India bounding box |
 | 7 | Calendar (holidays + festivals) | ✅ | 233 events (55 festival days) | 13 KB | 2015–2025 | hand-checked Diwali/Holi/Dussehra/Ganesh Chaturthi dates |
 | 8 | Lockdown phases | ✅ | 5 phases | <1 KB | 2020 | |
-| 9 | Station metadata | ⏳ | built in 02 | | | |
+| 9 | Station metadata | ✅ | 588 stations (CPCB 565 + Kaggle-only + OpenAQ-only); 222/230 Kaggle matched to CPCB; 541 CPCB with coordinates | – | – | built in 02 | 6 OpenAQ twins of CPCB stations dropped (problem 17) |
 
 ## Problems and fixes
 1. **`PYTHONPATH` override broke `import pyspark`** in `docker compose exec`. The image only sets Spark's Python path in a

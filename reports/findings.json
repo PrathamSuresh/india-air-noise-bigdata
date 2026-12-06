@@ -1,0 +1,306 @@
+{
+  "worst_city": {
+    "city": "Byrnihat",
+    "pm25": 127.6
+  },
+  "cities_ranked": 254,
+  "focus_rank": {
+    "Delhi": 2,
+    "Lucknow": 13,
+    "Kolkata": 69,
+    "Hyderabad": 148,
+    "Mumbai": 151,
+    "Chennai": 166,
+    "Bengaluru": 193
+  },
+  "delhi_worst_cell": {
+    "month": 11,
+    "hour": 10,
+    "pm25": 261.0
+  },
+  "delhi_best_cell": {
+    "month": 8,
+    "hour": 17,
+    "pm25": 31.0
+  },
+  "diwali_median_jump_pct_focus": 92.0,
+  "diwali_median_jump_pct_all": 67.0,
+  "diwali_recovered_within_7d_share": 0.71,
+  "diwali_max": {
+    "city": "Faridabad",
+    "year": 2021,
+    "peak_pm25": 554.36
+  },
+  "lockdown1_median_change_pct": {
+    "no2": -48.0,
+    "co": -32.0,
+    "pm10": -53.0,
+    "pm25": -47.0,
+    "so2": -31.0,
+    "o3": -15.0
+  },
+  "stubble_best_lag": {
+    "lag_days": 3,
+    "spearman": 0.3
+  },
+  "bengaluru": {
+    "best_hours": [
+      15,
+      14,
+      16
+    ],
+    "worst_hours": [
+      21,
+      22,
+      20
+    ],
+    "cleanest_station": "Hombegowda Nagar, Bengaluru - KSPCB",
+    "dirtiest_station": "RVCE-Mailasandra, Bengaluru - KSPCB",
+    "stations": 12
+  },
+  "model": [
+    {
+      "model": "Baseline: tomorrow = today",
+      "MAE": 14.29,
+      "RMSE": 27.29,
+      "R2": 0.82,
+      "MAE_vs_baseline_pct": 0.0
+    },
+    {
+      "model": "GBTRegressor",
+      "MAE": 14.64,
+      "RMSE": 26.9,
+      "R2": 0.83,
+      "MAE_vs_baseline_pct": 2.5
+    },
+    {
+      "model": "RandomForestRegressor",
+      "MAE": 13.57,
+      "RMSE": 25.12,
+      "R2": 0.85,
+      "MAE_vs_baseline_pct": -5.02
+    }
+  ],
+  "clusters": [
+    {
+      "name": "cleaner (mostly southern / coastal)",
+      "n": 187,
+      "pm25": 36.6,
+      "no2": 18.3,
+      "top_cities": "Mumbai, Chennai, Hyderabad, Bengaluru"
+    },
+    {
+      "name": "moderate urban background",
+      "n": 150,
+      "pm25": 51.7,
+      "no2": 22.7,
+      "top_cities": "Lucknow, Jaipur, Nagpur, Gwalior"
+    },
+    {
+      "name": "high PM, winter smog (mostly Indo-Gangetic)",
+      "n": 204,
+      "pm25": 67.5,
+      "no2": 28.6,
+      "top_cities": "Delhi, Mumbai, Kolkata, Navi Mumbai"
+    }
+  ],
+  "weather_all_focus": [
+    {
+      "precip_mm": -0.59,
+      "wind_kmh": -0.38,
+      "temp_c": -0.27,
+      "rh": -0.5,
+      "blh_m": -0.29
+    }
+  ],
+  "noise": [
+    {
+      "city": "Bengaluru",
+      "day_db": 62.88,
+      "night_db": 57.44,
+      "day_exceed": 0.61,
+      "night_exceed": 0.76
+    },
+    {
+      "city": "Chennai",
+      "day_db": 70.17,
+      "night_db": 63.84,
+      "day_exceed": 0.92,
+      "night_exceed": 0.93
+    },
+    {
+      "city": "Delhi",
+      "day_db": 61.84,
+      "night_db": 57.23,
+      "day_exceed": 0.85,
+      "night_exceed": 0.93
+    },
+    {
+      "city": "Hyderabad",
+      "day_db": 66.77,
+      "night_db": 61.05,
+      "day_exceed": 0.79,
+      "night_exceed": 0.81
+    },
+    {
+      "city": "Kolkata",
+      "day_db": 66.36,
+      "night_db": 62.37,
+      "day_exceed": 0.63,
+      "night_exceed": 0.8
+    },
+    {
+      "city": "Lucknow",
+      "day_db": 65.93,
+      "night_db": 58.97,
+      "day_exceed": 0.63,
+      "night_exceed": 0.77
+    },
+    {
+      "city": "Mumbai",
+      "day_db": 66.43,
+      "night_db": 62.16,
+      "day_exceed": 0.6,
+      "night_exceed": 0.68
+    },
+    {
+      "city": "Navi Mumbai",
+      "day_db": 69.2,
+      "night_db": 62.53,
+      "day_exceed": 1.0,
+      "night_exceed": 1.0
+    }
+  ],
+  "benchmark": [
+    {
+      "size": "100k",
+      "rows": 100000.0,
+      "engine": "PySpark",
+      "status": "ok",
+      "seconds": 3.921,
+      "peak_gb": 0.942,
+      "kind": "scaling",
+      "query": null
+    },
+    {
+      "size": "100k",
+      "rows": 100000.0,
+      "engine": "pandas",
+      "status": "ok",
+      "seconds": 0.224,
+      "peak_gb": 0.183,
+      "kind": "scaling",
+      "query": null
+    },
+    {
+      "size": "1M",
+      "rows": 1000000.0,
+      "engine": "PySpark",
+      "status": "ok",
+      "seconds": 1.916,
+      "peak_gb": 0.948,
+      "kind": "scaling",
+      "query": null
+    },
+    {
+      "size": "1M",
+      "rows": 1000000.0,
+      "engine": "pandas",
+      "status": "ok",
+      "seconds": 0.478,
+      "peak_gb": 0.235,
+      "kind": "scaling",
+      "query": null
+    },
+    {
+      "size": "10M",
+      "rows": 10000000.0,
+      "engine": "PySpark",
+      "status": "ok",
+      "seconds": 4.733,
+      "peak_gb": 1.186,
+      "kind": "scaling",
+      "query": null
+    },
+    {
+      "size": "10M",
+      "rows": 10000000.0,
+      "engine": "pandas",
+      "status": "ok",
+      "seconds": 2.848,
+      "peak_gb": 0.718,
+      "kind": "scaling",
+      "query": null
+    },
+    {
+      "size": "full",
+      "rows": 22368333.0,
+      "engine": "PySpark",
+      "status": "ok",
+      "seconds": 26.234,
+      "peak_gb": 1.7,
+      "kind": "scaling",
+      "query": null
+    },
+    {
+      "size": "full",
+      "rows": 22368333.0,
+      "engine": "pandas",
+      "status": "ok",
+      "seconds": 8.853,
+      "peak_gb": 1.438,
+      "kind": "scaling",
+      "query": null
+    },
+    {
+      "size": "full, all columns",
+      "rows": 22368333.0,
+      "engine": "PySpark",
+      "status": "ok",
+      "seconds": 28.318,
+      "peak_gb": 1.812,
+      "kind": "scaling",
+      "query": null
+    },
+    {
+      "size": "full, all columns",
+      "rows": 22368333.0,
+      "engine": "pandas",
+      "status": "out of memory (> 3.5 GB)",
+      "seconds": 13.245,
+      "peak_gb": 3.506,
+      "kind": "scaling",
+      "query": null
+    },
+    {
+      "size": null,
+      "rows": NaN,
+      "engine": "PySpark",
+      "status": null,
+      "seconds": 1.462,
+      "peak_gb": NaN,
+      "kind": "partition_pruning",
+      "query": "Nov 2023 \u2013 partitioned Parquet (pruned)"
+    },
+    {
+      "size": null,
+      "rows": NaN,
+      "engine": "PySpark",
+      "status": null,
+      "seconds": 11.936,
+      "peak_gb": NaN,
+      "kind": "partition_pruning",
+      "query": "all data \u2013 Parquet"
+    },
+    {
+      "size": null,
+      "rows": NaN,
+      "engine": "PySpark",
+      "status": null,
+      "seconds": 17.535,
+      "peak_gb": NaN,
+      "kind": "partition_pruning",
+      "query": "Nov 2023 \u2013 CSV full scan"
+    }
+  ]
+}
