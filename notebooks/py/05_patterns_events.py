@@ -54,16 +54,24 @@ plt.rcParams.update({"figure.dpi": 100, "axes.grid": True, "grid.alpha": 0.3})
 # %% [markdown]
 # ## RQ1 · Where and when is the air worst?
 # ### City ranking
-# Mean of annual means (2015–2025), only for cities with at least 3 years and 300 valid station-days, so a city with
-# one bad winter of data is not ranked.
+# Mean of annual means (2015–2025). A year counts only if it has ≥ 100 valid station-days, and a city is ranked only
+# with **at least 5 such years** (thresholds in `config.yaml → ranking`).
+#
+# **The 5-year rule, and why:** a city with 2–3 years is ranked on whatever those years happened to be (one bad winter
+# or a single industrial episode), while a 5+ year mean averages out year-to-year weather, so all ranked cities are
+# compared on a similar footing. This removes e.g. Byrnihat (data only 2023–2025), which a 3-year rule had ranked #1.
 
 # %%
-cy = city_year[city_year.n_station_days >= 100]
-rank = (cy.groupby("city").agg(pm25=("pm25", "mean"), years=("year", "nunique"), station_days=("n_station_days", "sum"),
-                                 first_year=("year", "min"), last_year=("year", "max"))
-          .query("years >= 3 and station_days >= 300").sort_values("pm25", ascending=False))
+RK = cfg["ranking"]
+cy = city_year[city_year.n_station_days >= RK["min_station_days_per_year"]]
+per_city = cy.groupby("city").agg(pm25=("pm25", "mean"), years=("year", "nunique"), station_days=("n_station_days", "sum"),
+                                  first_year=("year", "min"), last_year=("year", "max"))
+ok = (per_city.years >= RK["min_years"]) & (per_city.station_days >= RK["min_station_days"])
+rank = per_city[ok].sort_values("pm25", ascending=False)
 rank["rank"] = np.arange(1, len(rank) + 1)
-print(f"{len(rank)} cities ranked")
+excluded = per_city[~ok].sort_values("pm25", ascending=False)
+print(f"{len(rank)} cities ranked (≥ {RK['min_years']} years); {len(excluded)} cities excluded for short records")
+print("most polluted excluded cities (not ranked):\n", excluded.head(5).round(1).to_string())
 print(rank.head(15).round(1).to_string())
 print("...\ncleanest:\n", rank.tail(10).round(1).to_string())
 fig, ax = plt.subplots(1, 2, figsize=(13, 6))

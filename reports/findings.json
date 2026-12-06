@@ -1,17 +1,17 @@
 {
   "worst_city": {
-    "city": "Byrnihat",
-    "pm25": 127.6
+    "city": "Delhi",
+    "pm25": 111.2
   },
-  "cities_ranked": 254,
+  "cities_ranked": 133,
   "focus_rank": {
-    "Delhi": 2,
-    "Lucknow": 13,
-    "Kolkata": 69,
-    "Hyderabad": 148,
-    "Mumbai": 151,
-    "Chennai": 166,
-    "Bengaluru": 193
+    "Delhi": 1,
+    "Lucknow": 12,
+    "Kolkata": 50,
+    "Hyderabad": 90,
+    "Mumbai": 92,
+    "Chennai": 98,
+    "Bengaluru": 103
   },
   "delhi_worst_cell": {
     "month": 11,
@@ -177,8 +177,8 @@
       "rows": 100000.0,
       "engine": "PySpark",
       "status": "ok",
-      "seconds": 3.921,
-      "peak_gb": 0.942,
+      "seconds": 1.827,
+      "peak_gb": 0.979,
       "kind": "scaling",
       "query": null
     },
@@ -187,7 +187,7 @@
       "rows": 100000.0,
       "engine": "pandas",
       "status": "ok",
-      "seconds": 0.224,
+      "seconds": 0.173,
       "peak_gb": 0.183,
       "kind": "scaling",
       "query": null
@@ -197,8 +197,8 @@
       "rows": 1000000.0,
       "engine": "PySpark",
       "status": "ok",
-      "seconds": 1.916,
-      "peak_gb": 0.948,
+      "seconds": 1.392,
+      "peak_gb": 0.986,
       "kind": "scaling",
       "query": null
     },
@@ -207,8 +207,8 @@
       "rows": 1000000.0,
       "engine": "pandas",
       "status": "ok",
-      "seconds": 0.478,
-      "peak_gb": 0.235,
+      "seconds": 0.491,
+      "peak_gb": 0.238,
       "kind": "scaling",
       "query": null
     },
@@ -217,8 +217,8 @@
       "rows": 10000000.0,
       "engine": "PySpark",
       "status": "ok",
-      "seconds": 4.733,
-      "peak_gb": 1.186,
+      "seconds": 4.022,
+      "peak_gb": 1.284,
       "kind": "scaling",
       "query": null
     },
@@ -227,7 +227,7 @@
       "rows": 10000000.0,
       "engine": "pandas",
       "status": "ok",
-      "seconds": 2.848,
+      "seconds": 3.477,
       "peak_gb": 0.718,
       "kind": "scaling",
       "query": null
@@ -237,8 +237,8 @@
       "rows": 22368333.0,
       "engine": "PySpark",
       "status": "ok",
-      "seconds": 26.234,
-      "peak_gb": 1.7,
+      "seconds": 24.753,
+      "peak_gb": 1.848,
       "kind": "scaling",
       "query": null
     },
@@ -247,8 +247,8 @@
       "rows": 22368333.0,
       "engine": "pandas",
       "status": "ok",
-      "seconds": 8.853,
-      "peak_gb": 1.438,
+      "seconds": 9.31,
+      "peak_gb": 1.437,
       "kind": "scaling",
       "query": null
     },
@@ -257,8 +257,8 @@
       "rows": 22368333.0,
       "engine": "PySpark",
       "status": "ok",
-      "seconds": 28.318,
-      "peak_gb": 1.812,
+      "seconds": 29.861,
+      "peak_gb": 1.494,
       "kind": "scaling",
       "query": null
     },
@@ -267,8 +267,8 @@
       "rows": 22368333.0,
       "engine": "pandas",
       "status": "out of memory (> 3.5 GB)",
-      "seconds": 13.245,
-      "peak_gb": 3.506,
+      "seconds": 12.538,
+      "peak_gb": 3.507,
       "kind": "scaling",
       "query": null
     },
@@ -277,30 +277,30 @@
       "rows": NaN,
       "engine": "PySpark",
       "status": null,
-      "seconds": 1.462,
+      "seconds": 0.992,
       "peak_gb": NaN,
       "kind": "partition_pruning",
-      "query": "Nov 2023 \u2013 partitioned Parquet (pruned)"
+      "query": "Nov 2023: Parquet, pruned"
     },
     {
       "size": null,
       "rows": NaN,
       "engine": "PySpark",
       "status": null,
-      "seconds": 11.936,
+      "seconds": 12.912,
       "peak_gb": NaN,
       "kind": "partition_pruning",
-      "query": "all data \u2013 Parquet"
+      "query": "all months: Parquet"
     },
     {
       "size": null,
       "rows": NaN,
       "engine": "PySpark",
       "status": null,
-      "seconds": 17.535,
+      "seconds": 14.796,
       "peak_gb": NaN,
       "kind": "partition_pruning",
-      "query": "Nov 2023 \u2013 CSV full scan"
+      "query": "Nov 2023: CSV full scan"
     }
   ]
 }

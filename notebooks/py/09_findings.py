@@ -59,7 +59,7 @@ fig, ax = plt.subplots(figsize=(8, 7))
 ax.barh(top.city, top.pm25, color=[COL.get(c, "#BBBBBB") for c in top.city])
 ax.axvline(40, ls="--", c="k", lw=0.8); ax.text(41, 0, "NAAQS annual limit 40", fontsize=8)
 ax.set_xlabel("mean PM2.5 µg/m³ (mean of annual means)")
-ax.set_title("Most polluted Indian cities, 2015–2025 (focus cities in colour)")
+ax.set_title(f"Most polluted Indian cities, 2015–2025 (≥ {cfg['ranking']['min_years']} years of data; focus cities in colour)", fontsize=9.5)
 save_fig(fig, "fig1_city_ranking"); plt.show()
 w = rank.iloc[0]
 findings["worst_city"] = {"city": w.city, "pm25": round(w.pm25, 1)}

@@ -74,5 +74,12 @@ cleaning:
   stuck_run_hours: 6      # identical value for >= 6 consecutive hours = stuck sensor
   max_interp_gap_hours: 3 # fill gaps <= 3 h by linear interpolation
 
+# City pollution ranking (05): which cities are long-run comparable enough to rank.
+# 5 years = about half of 2015-2025, so one unusually dry winter or wet monsoon cannot decide a city's place.
+ranking:
+  min_years: 5                    # years with enough data (below) a city needs to be ranked
+  min_station_days_per_year: 100  # a year counts only with >= 100 valid station-days
+  min_station_days: 300           # total valid station-days over all counted years
+
 model:
   train_end: "2022-12-31" # train <= 2022, test after

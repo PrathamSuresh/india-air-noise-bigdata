@@ -3,18 +3,7 @@
 ## What Pratham needs to do in the morning
 **All stages 0–10, README, VIVA_NOTES and the data-quality report are done and committed. Nothing was pushed.**
 
-1. **Free up disk space on C: (important).** C: has only ~1.6 GB free. Docker's virtual disk
-   `C:\Users\prath\AppData\Local\Docker\wsl\disk\docker_data.vhdx` has grown to **~31 GB**. Most of that is space Spark
-   used and freed, but the file never shrinks on its own. Compacting it needs admin rights, which this session did not
-   have. In an **Administrator PowerShell**, with Docker Desktop quit:
-   ```powershell
-   wsl --shutdown
-   Optimize-VHD -Path "$env:LOCALAPPDATA\Docker\wsl\disk\docker_data.vhdx" -Mode Full
-   ```
-   If `Optimize-VHD` is missing (it needs the Hyper-V tools), use `diskpart` instead:
-   `select vdisk file="C:\Users\prath\AppData\Local\Docker\wsl\disk\docker_data.vhdx"`, `attach vdisk readonly`,
-   `compact vdisk`, `detach vdisk`, `exit`. Then start Docker Desktop and run `docker compose up -d`.
-   MongoDB's results are in a named volume inside that disk; compacting does not delete them.
+1. ~~Free up disk space on C:~~ **Done** — C: had 172 GB free on the follow-up run (2026-12-06 afternoon).
 2. **Review and push** when happy: `git log origin/main..HEAD --oneline` lists the unpushed commits (one per stage + fixes), then `git push`.
    I checked that `.env` was never committed and that no key value appears in any tracked file.
 3. **Look at the results:** Jupyter at <http://localhost:8888> (token `bigdata`). The notebooks in `notebooks/` are
@@ -27,8 +16,7 @@
    `python -m src.download.cpcb`, `python -m src.download.kaggle_data`, then run 01 with `REBUILD_CPCB = True`,
    02 and 03 with `RESUME = False`, then 04–10.
 5. **Things worth deciding for the report:**
-   - Byrnihat ranks #1 on only 3 years of data. Either keep it with that caveat (as the README does) or require
-     ≥ 5 years for the ranking.
+   - ~~Byrnihat ranks #1 on only 3 years of data~~ **Decided: ranking now requires ≥ 5 years** (problem 18).
    - The prediction gain over the baseline is modest (−5 % MAE). That is honest, and the notes explain why.
 6. **No action needed:** NASA FIRMS worked through the API (no archive request was needed), and every source
    downloaded successfully.
@@ -42,10 +30,10 @@
 | 02 clean | ✅ done | 588 stations; CPCB 22.1 M clean station-hours; per-year + resumable |
 | 03 join & enrich | ✅ done | 22,389,990 rows × 53 cols; lag check peaks at 0/−1 h (r 0.984–0.986) after TZ fix |
 | 04 aggregate | ✅ done | station_hour_dow 97,667 rows; station_day, city_day, city_month, city_year, national_daily |
-| 05 patterns & events | ✅ done | 254 cities ranked; Diwali median jump +67%; Lockdown 1 PM2.5 −47%, NO2 −49%; 10 Mongo collections |
+| 05 patterns & events | ✅ done | 133 cities ranked (≥ 5 years of data; Delhi #1); Diwali median jump +67%; Lockdown 1 PM2.5 −47%, NO2 −49%; 10 Mongo collections |
 | 06 clustering | ✅ done | 541 stations, K=3 (silhouette 0.27; K=2 rejected as too coarse); cleaner south/coast, moderate background, high-PM winter smog |
 | 07 prediction | ✅ done | 138k train / 102k test station-days; RF MAE 13.57 vs baseline 14.29 (−5%), RMSE −8%; GBT not better than baseline on MAE |
-| 08 benchmark | ⏳ | |
+| 08 benchmark | ✅ done | pandas faster at 100 k–22.4 M rows (3 cols, 9.3 s vs 24.8 s); whole 53-col table: pandas out of memory (> 3.5 GB), Spark 29.9 s; partition pruning 1.0 s vs 14.8 s CSV |
 | 09 findings | ✅ done | fig1–fig6 + `reports/findings.json` (read back from MongoDB) |
 | 10 MongoDB queries | ✅ done | 18 collections; find / aggregate (`$group`, `$median`) / index + `explain()` examples |
 | README / VIVA_NOTES | ✅ done | README with data table, mermaid pipeline, 6 charts, benchmark, reproduce steps, limitations |
@@ -132,3 +120,9 @@
     two were put in the wrong city (Hosur → "Bengaluru", Nerul/Navi Mumbai → "Mumbai"). Fix: 02 now drops OpenAQ
     monitors < 0.5 km from a CPCB station; the already-built tables were patched once with `src/fix_openaq_twins.py`
     (clean/openaq 220,278 → 198,867 rows; enriched 22,389,990 → **22,368,579** rows); 04 and 05 re-run.
+18. **City ranking now needs ≥ 5 years of data** (follow-up request, 2026-12-06). With the old ≥ 3-year rule,
+    Byrnihat (Assam–Meghalaya border, data only 2023–2025) ranked #1 on three years. Thresholds moved to
+    `config.yaml → ranking` (`min_years: 5`, ≥ 100 station-days per counted year, ≥ 300 in total). 05, 09 and 10
+    re-run: `city_rankings` 254 → **133** documents, Delhi is now #1 (111 µg/m³); 157 short-record cities are listed
+    as excluded in 05. The trend analysis already used the same ≥ 5-year set (the README's "≥ 6 years" was a typo,
+    fixed). Fig 1 and `reports/findings.json` regenerated; README and VIVA_NOTES updated.

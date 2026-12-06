@@ -62,10 +62,11 @@ flowchart LR
 
 ## Key findings
 
-**1. The Indo-Gangetic Plain dominates the ranking.** Delhi has the 2nd-highest 11-year mean PM2.5 of 254 cities
-(111 µg/m³, almost 3× the national annual standard of 40); 14 of the top 15 cities are in the Indo-Gangetic Plain or the Delhi NCR.
-Byrnihat, an industrial town on the Assam–Meghalaya border, is first, but its data only starts in 2023. Bengaluru is
-the cleanest focus city (34). 101 of 133 cities with ≥ 6 years of data have a falling trend.
+**1. The Indo-Gangetic Plain dominates the ranking.** Delhi has the highest 2015–2025 mean PM2.5 of the 133 ranked
+cities (111 µg/m³, almost 3× the national annual standard of 40); all of the top 15 are in the Indo-Gangetic Plain or
+the Delhi NCR. Bengaluru is the cleanest focus city (34, rank 103). 101 of the 133 cities have a falling trend.
+*Only cities with at least 5 years of data are ranked (`config.yaml → ranking.min_years`), so a city is never ranked on
+two or three unusual years; this leaves out e.g. Byrnihat (128 µg/m³, data only 2023–2025).*
 
 ![city ranking](reports/figures/fig1_city_ranking.png)
 
@@ -94,7 +95,7 @@ travels. Fire detections fell from ~20,000 (2021) to ~4,100 (2025) while Delhi's
 
 ![Stubble](reports/figures/fig5_stubble.png)
 
-**6. Bengaluru: go out between 12:00 and 16:00, avoid 20:00–23:00.** Hombegowda Nagar is the cleanest station,
+**6. Bengaluru: go out between 14:00 and 17:00, avoid 20:00–23:00.** Hombegowda Nagar is the cleanest station,
 RVCE-Mailasandra the dirtiest (evening peak above 55 µg/m³).
 
 ![Bengaluru](reports/figures/fig6_bengaluru.png)
@@ -192,7 +193,8 @@ data/                gitignored: raw/, staging/, processed/
 
 * **Station coverage is uneven.** Delhi has ~40 stations from 2015; many cities have only one or two, and most only
   from 2018–2021. A city's 11-year mean is the mean of its *annual* means, so new cities are not ranked on 2015's
-  dirtier air, but short records (e.g. Byrnihat, 3 years) are less reliable.
+  dirtier air. Cities with fewer than 5 years of data (157, e.g. Byrnihat, Darbhanga) are not ranked at all; some of
+  them are very polluted, so the ranking says nothing about them.
 * **Sensor gaps and quirks.** Values are pre-clipped by the CPCB portal to 0.01–1000 µg/m³. Stuck sensors are
   removed (≥ 6 identical hours), and only gaps up to 3 hours are interpolated. Days with < 16 valid hours are not used.
   Some series have odd jumps that look like instrument or siting changes (e.g. Chennai PM10 +360 % during

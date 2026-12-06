@@ -173,9 +173,12 @@ A day counts only with ≥ 16 of 24 hours (75 %, CPCB's own rule) so a day with 
 good by accident. **Q: SQL or DataFrame API — which is faster?** Same: both compile to the same Catalyst plan (`explain()`).
 
 ### 05 Patterns & events (RQ 1–6, 9)
-* **Worst cities / times:** worst long-run PM2.5 (2015–2025 mean): Byrnihat (128, only 2023+), **Delhi 111**, Ghaziabad
-  107, Gurugram 106, Faridabad 102, Patna 100 — the Indo-Gangetic Plain dominates; cleanest: Aizawl 14, Gangtok 16.
-  101 of 133 cities with ≥ 6 years have a falling trend (Lucknow −7.4, Delhi −3.3 µg/m³ per year). Worst hour: 21–23 h
+* **Worst cities / times:** worst long-run PM2.5 (2015–2025 mean of annual means, 133 cities with ≥ 5 years of data):
+  **Delhi 111**, Ghaziabad 107, Gurugram 106, Faridabad 102, Patna 100 — all top 15 are Indo-Gangetic Plain / NCR;
+  cleanest: Aizawl 14, Koppal 18. **Q: Why the 5-year rule?** A mean over 2–3 years reflects whatever those years
+  happened to be (one bad winter, one industrial episode); ≥ 5 years averages out weather swings so cities are compared
+  fairly. It drops Byrnihat (128, only 2023–25), which a 3-year rule had put first; it is in the "excluded" printout.
+  101 of these 133 cities have a falling trend (Lucknow −7.4, Delhi −3.3 µg/m³ per year). Worst hour: 21–23 h
   in Delhi, Lucknow, Bengaluru, Hyderabad; best: 15–17 h. Daily curve: PM2.5 peaks at night/early morning because the **boundary layer**
   (the mixed layer of air near the ground) collapses after sunset and traps emissions; by afternoon the sun heats the
   ground, the layer grows to 1–3 km and dilutes pollution. Winter is worst for the same reason plus calm winds and
