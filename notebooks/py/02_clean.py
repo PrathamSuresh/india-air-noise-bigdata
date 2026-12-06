@@ -201,27 +201,53 @@ def clean_one_year(df, pols, out_name, partition):
               .withColumn("year", F.year("ts")).withColumn("month", F.month("ts")))
     out.repartition(*partition).write.mode("append").partitionBy(*partition).parquet(str(CLEAN / out_name))
     df.unpersist()
+    # Spark deletes a finished shuffle's temp files only after the JVM garbage-collects it; force that now so
+    # temp files do not pile up year after year on a nearly full disk.
+    spark.sparkContext._jvm.System.gc()
     return m
 
 
-def clean_air(df, source: str, out_name: str, partition=("year", "month")):
+def clean_air(df, source: str, out_name: str, partition=("year", "month"), resume=True):
     """Run the rules ONE YEAR AT A TIME. Why: the window rules sort by station and time; sorting 35 M rows at once
     spilled ~18 GB of temporary files and filled the laptop's disk. A year is <= 5 M rows and sorts comfortably.
-    (A stuck run or gap that crosses midnight on 31 December is split in two: negligible.)"""
+    (A stuck run or gap that crosses midnight on 31 December is split in two: negligible.)
+    resume=True keeps years already written (a committed year=YYYY folder) so a run stopped by a full disk can
+    continue; each year's rule counts are saved next to the table and re-loaded."""
+    import json
     pols = [p for p in POLLUTANTS if p in df.columns]
-    shutil.rmtree(CLEAN / out_name, ignore_errors=True)
-    years = sorted(r.year for r in df.select("year").distinct().collect())
-    total, stuck = {}, {}
+    mdir = CLEAN / "_metrics"
+    mdir.mkdir(parents=True, exist_ok=True)
+    done = {int(d.name.split("=")[1]) for d in (CLEAN / out_name).glob("year=*")} if resume else set()
+    if not resume:
+        shutil.rmtree(CLEAN / out_name, ignore_errors=True)
+    shutil.rmtree(CLEAN / out_name / "_temporary", ignore_errors=True)   # debris of an interrupted write
+    # include years that exist only in the output (their staging input may have been deleted to save disk)
+    years = sorted({r.year for r in df.select("year").distinct().collect()} | done)
+    total, stuck, missing_metrics = {}, {}, []
     for y in years:
-        t0 = time.time()
-        m = clean_one_year(df.filter(F.col("year") == y), pols, out_name, partition)
+        mfile = mdir / f"{out_name}_{y}.json"
+        if y in done:
+            if mfile.exists():
+                m = json.loads(mfile.read_text())
+            else:
+                missing_metrics.append(y); print(f"  {source} {y}: already cleaned (kept)"); continue
+            print(f"  {source} {y}: already cleaned (kept, metrics re-loaded)")
+        else:
+            t0 = time.time()
+            m = clean_one_year(df.filter(F.col("year") == y), pols, out_name, partition)
+            mfile.write_text(json.dumps(m))
+            print(f"  {source} {y}: {m['rows_in']:,} rows in, {time.time() - t0:.0f}s")
         for k, v in m.items():
             if isinstance(v, dict):
                 for p, n in v.items():
                     stuck[p] = stuck.get(p, 0) + n
             else:
                 total[k] = total.get(k, 0) + v
-        print(f"  {source} {y}: {m['rows_in']:,} rows in, {time.time() - t0:.0f}s")
+    if missing_metrics:
+        # Those years were cleaned by an earlier, interrupted run: their rule counts are not available here, so the
+        # per-rule numbers already in the report (first complete run) are kept and only output totals are updated.
+        print("  rule counts not re-computed for years", missing_metrics, "- keeping the earlier full-run counts")
+        total = {"rule_counts_note": f"rule counts from first full run; years {missing_metrics} resumed"}
     out = spark.read.parquet(str(CLEAN / out_name))
     total["rows_out"] = out.count()
     total["values_out"] = sum(count_nonnull(out, pols).values())
@@ -347,17 +373,22 @@ noise.groupBy("city").agg(F.countDistinct("station_id").alias("stations"), F.min
 # ## 9 · Sanity chart: values removed per rule (CPCB)
 
 # %%
+import json
+from src.utils import DQ_JSON
+dq = json.loads(DQ_JSON.read_text())["02_clean"]["cpcb_15min_hourly"]   # complete-run counts (also after a resume)
 stuck = pd.Series(cpcb_m["rule3_stuck_by_pollutant"]).sort_values(ascending=False)
 fig, axes = plt.subplots(1, 2, figsize=(13, 4))
-rules = pd.Series({"empty rows (rows)": cpcb_m["rule0_empty_rows_dropped"],
-                   "duplicates (rows)": cpcb_m["rule1_duplicate_rows_dropped"],
-                   "negative / PM2.5 cap (values)": cpcb_m["rule2_negative_or_pm25_cap_values"],
-                   "stuck sensor (values)": cpcb_m["rule3_stuck_values"],
-                   "interpolated (values added)": cpcb_m["rule4_values_interpolated"]})
+rules = pd.Series({"empty rows (rows)": dq.get("rule0_empty_rows_dropped", 0),
+                   "duplicates (rows)": dq.get("rule1_duplicate_rows_dropped", 0),
+                   "negative / PM2.5 cap (values)": dq.get("rule2_negative_or_pm25_cap_values", 0),
+                   "stuck sensor (values)": dq.get("rule3_stuck_values", 0),
+                   "interpolated (values added)": dq.get("rule4_values_interpolated", 0)})
 (rules / 1e6).plot.barh(ax=axes[0], color="#4C72B0")
 axes[0].set_xlabel("millions"); axes[0].set_title("CPCB: effect of each cleaning rule")
-(stuck / 1e3).plot.bar(ax=axes[1], color="#DD8452")
-axes[1].set_ylabel("thousand values"); axes[1].set_title("CPCB: stuck-sensor values removed by pollutant")
+if len(stuck):
+    (stuck / 1e3).plot.bar(ax=axes[1], color="#DD8452")
+    axes[1].set_ylabel("thousand values (years cleaned in this run)")
+axes[1].set_title("CPCB: stuck-sensor values removed by pollutant")
 save_fig(fig, "02_cleaning_rules")
 plt.show()
 

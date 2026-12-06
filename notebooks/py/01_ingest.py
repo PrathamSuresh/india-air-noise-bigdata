@@ -70,7 +70,17 @@ def write(df, name, partition_by=None, mode="overwrite"):
 # Columns in the raw files have units in their names, e.g. `PM2.5 (µg/m³)`. We map them to short names.
 # Missing values are stored as **NaN** (a float "not a number"), not SQL NULL. Spark's `avg()` skips NULLs
 # but a single NaN would make the whole average NaN, so NaN → NULL before averaging.
-# Timestamps are UTC in the file; the session time zone is IST, so all `hour()`/`date()` results are IST.
+#
+# **Time zone trap.** The archive's data dictionary says `Timestamp` is UTC, and the Parquet column is tagged UTC.
+# It is not: the values are Indian wall-clock times. Proof (notebook 03): treated as UTC, ozone — made by sunlight —
+# would peak at 19–20 h IST and PM2.5 would correlate best with the Kaggle copy of the same stations at a 4–5 h
+# shift; treated as IST, ozone peaks at 14–15 h and the shift is ~0. So `to_utc_timestamp(ts, "Asia/Kolkata")`
+# re-reads the wall-clock value as IST.
+#
+# *Note for this run:* the hourly table in `staging/cpcb_hourly` was first built with the UTC assumption; the raw
+# files were then deleted for disk space, so it was corrected once with `src/fix_cpcb_timezone.py` (shift −5 h,
+# i.e. each hour is centred on its label, ±30 min). Re-running this cell on re-downloaded raw files
+# (`REBUILD_CPCB = True`) gives exact hour boundaries.
 
 # %%
 CPCB_COLS = {  # raw name -> our name
@@ -111,7 +121,8 @@ for year in cfg["sources"]["cpcb_15min_years"]:
         continue
     df = raw.select(
         F.col("Station ID").alias("station_id"),
-        F.date_trunc("hour", "Timestamp").alias("ts"),   # bucket 15-min readings into their hour
+        # wall-clock IST mislabelled as UTC -> real instant, then bucket 15-min readings into their hour
+        F.date_trunc("hour", F.to_utc_timestamp("Timestamp", "Asia/Kolkata")).alias("ts"),
         # backticks: a dot in "PM2.5" would otherwise be read as struct-field access
         *[F.when(F.isnan(F.col(f"`{k}`")), None).otherwise(F.col(f"`{k}`")).alias(v) for k, v in CPCB_COLS.items()],
     )

@@ -55,13 +55,14 @@ oaq = spark.read.parquet(str(CLEAN / "openaq"))
 # %% [markdown]
 # ## 1 · Do the sources agree on time? (lag check, Kaggle vs CPCB, matched stations, 2019)
 # If one source labels an hour by its start and the other by its end, the series are shifted by one hour and the
-# correlation peaks at lag ±1 instead of 0. We test lags −3…+3 h on the overlapping year 2019.
+# correlation peaks at lag ±1 instead of 0; a time-zone mistake shows up as a peak near ±5 h. We test lags −6…+6 h on
+# the overlapping year 2019 (this test is how the mislabelled CPCB time zone was found — see 01).
 
 # %%
 lags = {}
 c19 = cpcb.filter("year = 2019").select("station_id", "ts", F.col("pm25").alias("c"))
 k19 = kag.filter("year = 2019").select("station_id", F.col("ts").alias("kts"), F.col("pm25").alias("k"))
-for lag in range(-3, 4):
+for lag in range(-6, 7):
     j = c19.join(k19.withColumn("kts", F.col("kts") + F.expr(f"make_dt_interval(0, {lag})")),
                  (c19.station_id == k19.station_id) & (c19.ts == F.col("kts")))
     r = j.agg(F.corr("c", "k").alias("r"), F.count("*").alias("n")).collect()[0]
@@ -186,6 +187,7 @@ for y in years:
     n_union += union.count()
     (enrich(obs).repartition("month")
      .write.mode("append").partitionBy("year", "month").parquet(str(OUT)))
+    spark.sparkContext._jvm.System.gc()   # lets Spark delete this year's shuffle files (disk is tight)
     print(f"{y}: done in {time.time() - t0:.0f}s")
 
 # %%

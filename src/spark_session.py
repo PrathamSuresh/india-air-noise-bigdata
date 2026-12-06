@@ -3,7 +3,7 @@ import os
 
 from pyspark.sql import SparkSession
 
-from src.utils import load_config
+from src.utils import ROOT, load_config
 
 
 def get_spark(app_name: str | None = None) -> SparkSession:
@@ -24,6 +24,10 @@ def get_spark(app_name: str | None = None) -> SparkSession:
         # strings, so we keep the classic behaviour: an unparseable value becomes NULL and is counted later.
         .config("spark.sql.ansi.enabled", "false")
         .config("spark.ui.showConsoleProgress", "false")
+        # Spill/shuffle files go to the project folder (Windows NTFS via the bind mount), NOT the container's /tmp.
+        # Why: /tmp lives in Docker's virtual disk (VHDX), which grows but never shrinks; on this laptop it filled C:
+        # twice. On NTFS the space comes back as soon as Spark deletes its temp files.
+        .config("spark.local.dir", str(ROOT / "data" / "_spark_tmp"))
         .getOrCreate()
     )
     spark.sparkContext.setLogLevel("WARN")

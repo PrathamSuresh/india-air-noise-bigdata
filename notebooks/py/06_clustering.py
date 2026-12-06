@@ -173,23 +173,25 @@ ax[1].set_xlabel("mean NO2 µg/m³"); ax[1].set_ylabel("mean PM2.5 µg/m³"); ax
 save_fig(fig, "06_cluster_profiles"); plt.show()
 
 # %% [markdown]
-# ## 4 · Map (plotly → PNG, folium → interactive HTML)
+# ## 4 · Map (matplotlib → PNG for the report, folium → interactive HTML)
 
 # %%
 import folium
-import plotly.express as px
 
 m = res.dropna(subset=["lat", "lon"])
 print(f"{len(m)} of {len(res)} clustered stations have coordinates")
-fig = px.scatter_geo(m, lat="lat", lon="lon", color="cluster_name", hover_name="station_name",
-                     hover_data=["city", "mean_pm25"], scope="asia", title="Station clusters (K-Means)")
-fig.update_geos(fitbounds="locations", showcountries=True, showsubunits=True)
-fig.update_layout(height=650, width=900, legend=dict(font=dict(size=10)))
-try:
-    fig.write_image(str(path("figures") / "06_clusters_map.png"))
-    print("saved reports/figures/06_clusters_map.png")
-except Exception as e:   # static export needs kaleido's bundled browser
-    print("PNG export failed:", e)
+names = sorted(m.cluster_name.unique())
+fig, ax = plt.subplots(figsize=(9, 10))
+for i, n in enumerate(names):
+    g = m[m.cluster_name == n]
+    ax.scatter(g.lon, g.lat, s=22, alpha=0.8, label=f"{n} ({len(g)})", c=f"C{i}", edgecolors="white", linewidths=0.3)
+for c, xy in {"Delhi": (77.21, 28.61), "Mumbai": (72.88, 19.08), "Bengaluru": (77.59, 12.97), "Chennai": (80.27, 13.08),
+              "Kolkata": (88.36, 22.57), "Hyderabad": (78.49, 17.39), "Lucknow": (80.95, 26.85)}.items():
+    ax.annotate(c, xy, fontsize=9, fontweight="bold", xytext=(4, 4), textcoords="offset points")
+ax.set_xlim(67, 98); ax.set_ylim(6, 36); ax.set_aspect("equal")
+ax.set_xlabel("longitude"); ax.set_ylabel("latitude"); ax.legend(loc="lower left", fontsize=8)
+ax.set_title(f"CPCB stations coloured by K-Means cluster (K={K})")
+save_fig(fig, "06_clusters_map"); plt.show()
 palette = ["red", "blue", "green", "purple", "orange", "darkred", "cadetblue", "black", "pink", "gray"]
 colour = {n: palette[i % len(palette)] for i, n in enumerate(sorted(m.cluster_name.unique()))}
 fmap = folium.Map(location=[22.5, 79], zoom_start=5, tiles="cartodbpositron")

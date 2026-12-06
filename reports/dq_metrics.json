@@ -84,12 +84,13 @@
       "rule2_negative_or_pm25_cap_values": 0,
       "rule2_pm25_values": 0,
       "rule3_stuck_values": 6888881,
-      "rows_out": 22105633,
-      "values_out": 212657478,
-      "rule4_values_interpolated": 2674329,
-      "rule4_hour_rows_inserted": 112756,
-      "long_gaps_marked": 64180,
-      "size_on_disk": "839.6 MB"
+      "rows_out": 22108015,
+      "values_out": 212681333,
+      "rule4_values_interpolated": 2674220,
+      "rule4_hour_rows_inserted": 112732,
+      "long_gaps_marked": 64172,
+      "size_on_disk": "839.7 MB",
+      "note": "rule counts from first complete run; outputs from final run after time-zone fix (resumed for 2023-2025)"
     },
     "kaggle_station_hour": {
       "rows_in": 2589083,
@@ -105,7 +106,8 @@
       "rule4_values_interpolated": 225130,
       "rule4_hour_rows_inserted": 10284,
       "long_gaps_marked": 5724,
-      "size_on_disk": "53.0 MB"
+      "size_on_disk": "53.0 MB",
+      "rule_counts_note": "rule counts from first full run; years [2015, 2016, 2017, 2018, 2019, 2020] resumed"
     },
     "openaq": {
       "rows_in": 221561,
@@ -121,7 +123,8 @@
       "rule4_values_interpolated": 58696,
       "rule4_hour_rows_inserted": 10879,
       "long_gaps_marked": 3299,
-      "size_on_disk": "2.0 MB"
+      "size_on_disk": "2.0 MB",
+      "rule_counts_note": "rule counts from first full run; years [2021, 2022, 2023, 2024, 2025] resumed"
     },
     "open_meteo": {
       "rows_in": 675024,
@@ -140,6 +143,21 @@
       "duplicate_rows_dropped": 0,
       "out_of_range_rows_dropped": 2,
       "rows_out": 5003
+    }
+  },
+  "03_join_enrich": {
+    "kaggle_vs_cpcb_alignment": {
+      "best_lag_hours": 3,
+      "corr_at_best": 0.9305,
+      "corr_at_0": 0.7852
+    },
+    "observations_enriched": {
+      "union_rows": 24533345,
+      "rows_out": 22393583,
+      "overlap_rows_merged": 2139762,
+      "size_on_disk": "1.0 GB",
+      "pm25_null_pct": 6.29,
+      "weather_null_pct_focus": 0.0
     }
   }
 }

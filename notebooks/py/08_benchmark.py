@@ -21,7 +21,7 @@
 # 2. Shows **partition pruning**: "mean PM2.5 per city in November 2023" on the year/month-partitioned Parquet vs a full
 #    scan of the same data as one CSV file.
 #
-# **Inputs:** `processed/observations_enriched`. **Outputs:** `/tmp/benchmark` inside the container (throw-away test files),
+# **Inputs:** `processed/observations_enriched`. **Outputs:** throw-away test files in `data/_benchmark` (deleted at the end),
 # `reports/figures/08_*.png`, MongoDB `benchmarks`.
 #
 # **Spark UI.** While this notebook runs, open <http://localhost:4040>: the *Jobs* tab lists one job per action
@@ -48,10 +48,8 @@ from src.spark_session import get_spark
 from src.utils import dir_size, human_size, path, save_fig, to_mongo
 
 spark = get_spark("08_benchmark")
-# Test files live INSIDE the container (/tmp/benchmark), not in the project folder: the laptop's C: drive has
-# only a few GB free, and these copies (incl. a multi-GB CSV) are throw-away. They vanish when the container is recreated.
-from pathlib import Path
-BENCH = Path("/tmp/benchmark")
+# Throw-away test files; deleted at the end of the notebook (the laptop has only ~1-2 GB free disk).
+BENCH = path("processed").parent / "_benchmark"
 BENCH.mkdir(parents=True, exist_ok=True)
 obs = spark.read.parquet(str(path("processed") / "observations_enriched"))
 cols = obs.select("station_id", "city", "ts", "hour", "pm25", "pm10", "no2", "year", "month").filter("city IS NOT NULL")
@@ -64,12 +62,15 @@ MEM_LIMIT = 3.5 * 1024 ** 3
 
 # %%
 SIZES = {"100k": 100_000, "1M": 1_000_000, "10M": 10_000_000, "full": N_FULL}
+FOLDER = {}
 for label, n in SIZES.items():
-    out = BENCH / f"rows_{label}"
-    if not out.exists():
-        df = cols if label == "full" else cols.limit(n)
-        df.drop("year", "month").write.mode("overwrite").parquet(str(out))
-    print(label, human_size(dir_size(out)))
+    if label == "full":   # the full dataset is the real partitioned table itself (no copy: disk is tight)
+        FOLDER[label] = path("processed") / "observations_enriched"
+    else:
+        FOLDER[label] = BENCH / f"rows_{label}"
+        if not FOLDER[label].exists():
+            cols.limit(n).select("city", "hour", "pm25").write.mode("overwrite").parquet(str(FOLDER[label]))
+    print(label, human_size(dir_size(FOLDER[label])))
 
 # %% [markdown]
 # ## 2 · Pandas vs PySpark: mean PM2.5 by city × hour
@@ -132,7 +133,7 @@ def run_spark(folder):
 
 rows = []
 for label in SIZES:
-    folder = BENCH / f"rows_{label}"
+    folder = FOLDER[label]
     run_spark(folder)                         # warm-up: JIT + file listing cache, not timed
     s = run_spark(folder)
     pdres = run_pandas(folder)
@@ -153,12 +154,15 @@ print(bench.round(3).to_string(index=False))
 # ## 3 · Partition pruning: one month from partitioned Parquet vs a full CSV scan
 
 # %%
+# The CSV copy is gzip-compressed (8 files): plain CSV would need ~2 GB that the laptop does not have.
+# Gzip is also how raw CSV dumps usually arrive; Spark must decompress and parse every line to filter.
 csv_dir = BENCH / "observations_csv"
 if not csv_dir.exists():
-    cols.coalesce(8).write.mode("overwrite").option("header", True).csv(str(csv_dir))
+    (cols.select("city", "pm25", "year", "month").coalesce(8)
+     .write.mode("overwrite").option("header", True).option("compression", "gzip").csv(str(csv_dir)))
 print("CSV copy:", human_size(dir_size(csv_dir)), "| partitioned Parquet:",
       human_size(dir_size(path("processed") / "observations_enriched")))
-csv_schema = "station_id STRING, city STRING, ts TIMESTAMP, hour INT, pm25 DOUBLE, pm10 DOUBLE, no2 DOUBLE, year INT, month INT"
+csv_schema = "city STRING, pm25 DOUBLE, year INT, month INT"
 
 
 def timed(fn, reps=3):
@@ -210,3 +214,7 @@ to_mongo("benchmarks", pd.concat([bench.assign(kind="scaling"),
 (path("processed") / "benchmark_results.json").write_text(json.dumps(
     {"scaling": bench.round(3).to_dict("records"), "pruning": prune.round(3).to_dict("records"),
      "files_read_pruned": part_files, "files_total": all_files}, indent=2, default=str))
+
+# %%
+shutil.rmtree(BENCH, ignore_errors=True)   # free the disk again
+print("benchmark scratch files deleted")

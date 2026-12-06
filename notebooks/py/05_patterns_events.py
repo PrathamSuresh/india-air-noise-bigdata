@@ -244,9 +244,10 @@ corr = corr.drop(columns="ALL")
 corr.loc["All focus cities"] = w[["pm25"] + WX].corr(method="spearman")["pm25"][WX]
 print("Spearman correlation with daily PM2.5:\n", corr.round(2).to_string())
 # Spark can compute the same (Pearson) at scale, e.g. on the hourly table:
-print("Spark Pearson corr (hourly, focus cities), PM2.5 vs wind:",
-      round(obs.filter("is_focus_city").stat.corr("pm25", "wind_kmh"), 3),
-      "| vs boundary layer height:", round(obs.filter("is_focus_city").stat.corr("pm25", "blh_m"), 3))
+sc = obs.filter("is_focus_city").agg(F.corr("pm25", "wind_kmh").alias("wind"), F.corr("pm25", "blh_m").alias("blh"),
+                                     F.corr("pm25", "wx_temp_c").alias("temp"), F.count("pm25").alias("n")).collect()[0]
+print(f"Spark Pearson corr on {sc['n']:,} focus-city hours: PM2.5 vs wind {sc['wind']:.3f}, "
+      f"vs boundary-layer height {sc['blh']:.3f}, vs temperature {sc['temp']:.3f}")
 
 fig, ax = plt.subplots(1, 4, figsize=(17, 4))
 bins = {"wind_kmh": [0, 4, 6, 8, 10, 12, 15, 20, 40], "precip_mm": [-0.1, 0, 1, 5, 10, 20, 50, 300],

@@ -111,6 +111,12 @@ with `stack()`; the small-files problem.
 
 **Q: Why IST everywhere?** "Rush hour" and "Diwali night" are local-time concepts. The session time zone is `Asia/Kolkata`.
 
+**Q: Did you find any problem in the source data itself?** Yes — the best veracity story of the project. The CPCB
+archive says its timestamps are UTC, but they are Indian local time. We noticed because (1) the same stations in the
+Kaggle copy correlated only 0.79 with CPCB at the same hour but 0.986 when shifted 4–5 hours, and (2) ozone, which is
+produced by sunlight, peaked at 7–8 pm in the CPCB data — impossible — but at 2–3 pm once corrected. Lesson: never
+trust metadata blindly; test it against physics and against an independent source.
+
 ### 02 Clean
 **Rules, in order** (counts per source in `data_quality_report.md`):
 1. drop rows with no pollutant value; 2. drop duplicate (station, hour) rows;

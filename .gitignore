@@ -6,3 +6,5 @@ spark-warehouse/
 *.parquet
 .kaggle/
 *.log
+data/_spark_tmp/
+data/_benchmark/

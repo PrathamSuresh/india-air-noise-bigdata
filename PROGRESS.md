@@ -67,3 +67,25 @@ _(final list is written at the end of the run — see bottom of this section if 
     won't grow again); (c) `02_clean` now cleans **one year at a time** (≤ 5 M rows per sort); (d) benchmark scratch
     files go to `/tmp` inside the container instead of the project folder.
     The VHDX file itself does not shrink automatically — compacting it needs admin rights (see morning list).
+11. **Quadratic window frame (02 ran > 8 min on 250k rows).** `first(…) over (1 row ahead … unbounded following)`
+    is recomputed for every row by Spark (O(n²) per station). Replaced by `last(…)` over the *reversed* order with
+    an `(unbounded preceding … −1)` frame, which Spark evaluates incrementally. A year now cleans in 1–3 minutes.
+12. **CPCB archive timestamps are IST, not UTC** (its DATA.md and Parquet type say UTC). Found by the lag check in
+    03: CPCB vs Kaggle PM2.5 correlation was 0.79 at 0 h but 0.986 at a 4–5 h shift, and CPCB ozone peaked at
+    19–20 h (physically wrong; Kaggle's peaks at 14–15 h, as photochemistry predicts). Fix: 01 now re-reads the
+    value as IST (`to_utc_timestamp(ts, 'Asia/Kolkata')`); the already-built hourly table was corrected once with
+    `src/fix_cpcb_timezone.py` (−5 h, hour values centred on the hour ±30 min, because the raw files were already
+    deleted). 02–04 re-run afterwards.
+13. **Diwali 2024 appeared twice** (Oct 31 from our table, Nov 1 from the `holidays` package as a national holiday).
+    All consumers now use `event = 'Diwali' AND event_type = 'festival'`.
+14. CPCB/Kaggle values are already clipped by the CPCB portal to 0.01–1000 µg/m³, so the negative/PM2.5-cap rule removes
+    nothing there; it does remove 14,497 bad PM2.5 values (e.g. −999 codes) from OpenAQ.
+15. **Disk full again (~05:48) → Docker crashed a second time.** The Docker virtual disk grew another 2.1 GB
+    (26.6 → 28.7 GB): the VM's filesystem does not reliably reuse freed blocks, and the VHDX is not sparse
+    (`fstrim` did not shrink it). C: also holds a 15.8 GB pagefile and 6.3 GB hibernation file (system, left alone).
+    Fixes: Spark's spill directory moved to the project folder (`spark.local.dir = data/_spark_tmp`, NTFS: space comes
+    back when files are deleted; cleared before each notebook run); benchmark uses gzip CSV, no full copy, and deletes
+    its scratch files. **Deleted to make room (all regenerable):** stale `processed/observations_enriched` (pre-fix),
+    raw Kaggle CSVs (`python -m src.download.kaggle_data` re-downloads in ~1 min), `staging/cpcb_aqi` and
+    `staging/kaggle_city_hour` (not used downstream), and after 02: `staging/cpcb_hourly`
+    (rebuild = re-download CPCB raw + 01 with `REBUILD_CPCB = True`).
