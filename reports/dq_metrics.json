@@ -173,20 +173,20 @@
   },
   "04_aggregate": {
     "station_hour_dow": {
-      "rows": 97667,
+      "rows": 96702,
       "size_on_disk": "2.3 MB"
     },
     "station_day": {
-      "rows": 971033,
-      "size_on_disk": "35.0 MB"
+      "rows": 969746,
+      "size_on_disk": "34.9 MB"
     },
     "city_day": {
       "rows": 476650,
-      "size_on_disk": "9.6 MB"
+      "size_on_disk": "9.8 MB"
     },
     "city_month": {
       "rows": 17006,
-      "size_on_disk": "385.8 KB"
+      "size_on_disk": "385.7 KB"
     },
     "city_year": {
       "rows": 1590,
@@ -194,7 +194,7 @@
     },
     "national_daily": {
       "rows": 4018,
-      "size_on_disk": "116.1 KB"
+      "size_on_disk": "116.0 KB"
     }
   }
 }

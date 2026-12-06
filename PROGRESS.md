@@ -14,7 +14,7 @@ _(final list is written at the end of the run — see bottom of this section if 
 | 02 clean | ✅ done | 588 stations; CPCB 22.1 M clean station-hours; per-year + resumable |
 | 03 join & enrich | ✅ done | 22,389,990 rows × 53 cols; lag check peaks at 0/−1 h (r 0.984–0.986) after TZ fix |
 | 04 aggregate | ✅ done | station_hour_dow 97,667 rows; station_day, city_day, city_month, city_year, national_daily |
-| 05 patterns & events | ⏳ | |
+| 05 patterns & events | ✅ done | 254 cities ranked; Diwali median jump +67%; Lockdown 1 PM2.5 −47%, NO2 −49%; 10 Mongo collections |
 | 06 clustering | ⏳ | |
 | 07 prediction | ⏳ | |
 | 08 benchmark | ⏳ | |
