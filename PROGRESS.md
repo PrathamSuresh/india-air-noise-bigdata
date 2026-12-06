@@ -16,7 +16,7 @@ _(final list is written at the end of the run — see bottom of this section if 
 | 04 aggregate | ✅ done | station_hour_dow 97,667 rows; station_day, city_day, city_month, city_year, national_daily |
 | 05 patterns & events | ✅ done | 254 cities ranked; Diwali median jump +67%; Lockdown 1 PM2.5 −47%, NO2 −49%; 10 Mongo collections |
 | 06 clustering | ⏳ | |
-| 07 prediction | ⏳ | |
+| 07 prediction | ✅ done | 138k train / 102k test station-days; RF MAE 13.57 vs baseline 14.29 (−5%), RMSE −8%; GBT not better than baseline on MAE |
 | 08 benchmark | ⏳ | |
 | 09 findings | ⏳ | |
 | 10 MongoDB queries | ⏳ | |
