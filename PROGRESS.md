@@ -15,7 +15,7 @@
    `select vdisk file="C:\Users\prath\AppData\Local\Docker\wsl\disk\docker_data.vhdx"`, `attach vdisk readonly`,
    `compact vdisk`, `detach vdisk`, `exit`. Then start Docker Desktop and run `docker compose up -d`.
    MongoDB's results are in a named volume inside that disk; compacting does not delete them.
-2. **Review and push** when happy: `git log --oneline` (11 commits after the spec), then `git push`.
+2. **Review and push** when happy: `git log origin/main..HEAD --oneline` lists the unpushed commits (one per stage + fixes), then `git push`.
    I checked that `.env` was never committed and that no key value appears in any tracked file.
 3. **Look at the results:** Jupyter at <http://localhost:8888> (token `bigdata`). The notebooks in `notebooks/` are
    saved with their outputs. The interactive cluster map is `reports/figures/06_clusters_map.html`. For your viva,
