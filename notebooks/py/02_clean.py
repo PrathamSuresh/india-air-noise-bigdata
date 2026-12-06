@@ -130,8 +130,19 @@ kag_only = (kag_st.join(k2c.select(F.col("kaggle_id").alias("station_id")), "sta
 oaq_long = spark.read.parquet(str(STG / "openaq_long"))
 downloaded_ids = oaq_long.select("location_id").distinct()
 # Downloaded OpenAQ monitors that are not already a CPCB station get their own id "oaq_<id>".
+# Name matching misses some twins: OpenAQ republishes CPCB-network monitors (IITM, DPCC, TNPCB...) under other
+# providers/spellings. A monitor within 0.5 km of a CPCB station with coordinates is the SAME instrument
+# (checked: PM2.5 r ≈ 0.96 against its twin, < 0.1 % extra hours), so it is dropped, not added as a new station.
+# Tiny cross join (≈ 25 × 565 rows) — fine here, a cross join is only a problem on big tables.
+cpcb_xy = dim_cpcb.filter("lat IS NOT NULL").select(F.col("lat").alias("c_lat"), F.col("lon").alias("c_lon"))
+oaq_twins = (oaq_loc.join(downloaded_ids, "location_id").crossJoin(F.broadcast(cpcb_xy))
+             .withColumn("km", F.sqrt(((F.col("lat") - F.col("c_lat")) * 111) ** 2 +
+                                      ((F.col("lon") - F.col("c_lon")) * 111 * F.cos(F.radians("lat"))) ** 2))
+             .filter("km < 0.5").select("location_id").distinct())
+print(f"OpenAQ monitors dropped as twins of a CPCB station (< 0.5 km): {oaq_twins.count()}")
 oaq_only = (oaq_loc.join(downloaded_ids, "location_id")
             .join(c2o.select("location_id"), "location_id", "left_anti")
+            .join(oaq_twins, "location_id", "left_anti")
             .select(F.concat(F.lit("oaq_"), F.col("location_id").cast("string")).alias("station_id"),
                     F.col("name").alias("station_name"), "city", F.lit(None).cast("string").alias("state"),
                     "lat", "lon", F.lit(None).cast("string").alias("kaggle_id"), F.col("location_id").alias("openaq_id"),
@@ -303,6 +314,7 @@ conv = (F.when(u == "ppb", val * F.create_map(*[x for k, v in MW.items() for x i
 conv = F.when(p == "co", conv / 1000).otherwise(conv)  # CO is reported in mg/m3 everywhere else
 oaq_keep = ["pm25", "pm10", "no2", "so2", "co", "o3", "no", "nox"]
 oaq_hourly = (oaq_long.filter(p.isin(oaq_keep))
+              .join(F.broadcast(oaq_twins), "location_id", "left_anti")   # same instrument as a CPCB station
               .withColumn("v", F.when(F.isnan("value"), None).otherwise(conv))
               .withColumn("ts", F.date_trunc("hour", "ts"))
               .groupBy("location_id", "ts").pivot("parameter", oaq_keep).agg(F.avg("v"))

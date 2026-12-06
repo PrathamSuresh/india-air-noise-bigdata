@@ -143,6 +143,12 @@
       "duplicate_rows_dropped": 0,
       "out_of_range_rows_dropped": 2,
       "rows_out": 5003
+    },
+    "openaq_twin_stations_removed": {
+      "stations": 6,
+      "clean_openaq_rows_before": 220278,
+      "clean_openaq_rows_after": 198867,
+      "rule": "OpenAQ monitor < 0.5 km from a CPCB station = same instrument (PM2.5 r ~0.96 vs twin)"
     }
   },
   "03_join_enrich": {
@@ -159,6 +165,10 @@
       "pm25_null_pct": 6.3,
       "weather_null_pct_focus": 0.0,
       "note": "resumed run; years [2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024] written earlier"
+    },
+    "observations_enriched_after_twin_fix": {
+      "rows_removed": 21411,
+      "rows": 22368579
     }
   },
   "04_aggregate": {

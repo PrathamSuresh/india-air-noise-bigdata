@@ -97,3 +97,10 @@ _(final list is written at the end of the run — see bottom of this section if 
     CPCB raw and re-running 01** (`REBUILD_CPCB = True`, then `RESUME = False` in 02/03). The final tables are complete.
     In the data-quality report, the CPCB rule counts come from the first complete 02 run (identical rules; the later
     −5 h time shift does not change them), and the 03 union count comes from the pre-fix run.
+17. **Six OpenAQ monitors were duplicates of CPCB stations** (found while checking 05: a Hosur, Tamil Nadu monitor
+    showed up in the Bengaluru heatmap). OpenAQ republishes some CPCB-network monitors (IITM, DPCC, TNPCB) under other
+    providers and spellings, so the name match in 02 missed them; they sit 0–0.1 km from a CPCB station, correlate
+    r ≈ 0.96 with it and add only ~139 extra hours. As separate stations they double-counted sites in city averages and
+    two were put in the wrong city (Hosur → "Bengaluru", Nerul/Navi Mumbai → "Mumbai"). Fix: 02 now drops OpenAQ
+    monitors < 0.5 km from a CPCB station; the already-built tables were patched once with `src/fix_openaq_twins.py`
+    (clean/openaq 220,278 → 198,867 rows; enriched 22,389,990 → **22,368,579** rows); 04 and 05 re-run.
