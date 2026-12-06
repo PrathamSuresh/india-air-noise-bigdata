@@ -147,17 +147,44 @@
   },
   "03_join_enrich": {
     "kaggle_vs_cpcb_alignment": {
-      "best_lag_hours": 3,
-      "corr_at_best": 0.9305,
-      "corr_at_0": 0.7852
+      "best_lag_hours": -1,
+      "corr_at_best": 0.9855,
+      "corr_at_0": 0.9844
     },
     "observations_enriched": {
       "union_rows": 24533345,
-      "rows_out": 22393583,
+      "rows_out": 22389990,
       "overlap_rows_merged": 2139762,
       "size_on_disk": "1.0 GB",
-      "pm25_null_pct": 6.29,
-      "weather_null_pct_focus": 0.0
+      "pm25_null_pct": 6.3,
+      "weather_null_pct_focus": 0.0,
+      "note": "resumed run; years [2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024] written earlier"
+    }
+  },
+  "04_aggregate": {
+    "station_hour_dow": {
+      "rows": 97667,
+      "size_on_disk": "2.3 MB"
+    },
+    "station_day": {
+      "rows": 971033,
+      "size_on_disk": "35.0 MB"
+    },
+    "city_day": {
+      "rows": 476650,
+      "size_on_disk": "9.6 MB"
+    },
+    "city_month": {
+      "rows": 17006,
+      "size_on_disk": "385.8 KB"
+    },
+    "city_year": {
+      "rows": 1590,
+      "size_on_disk": "53.2 KB"
+    },
+    "national_daily": {
+      "rows": 4018,
+      "size_on_disk": "116.1 KB"
     }
   }
 }

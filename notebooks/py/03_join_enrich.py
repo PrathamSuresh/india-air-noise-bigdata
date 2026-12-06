@@ -177,11 +177,17 @@ def enrich(obs):
 import shutil
 import time
 OUT = PROC / "observations_enriched"
-shutil.rmtree(OUT, ignore_errors=True)
+RESUME = True   # keep years already written (a run stopped by the disk guard can continue)
+done = {int(d.name.split("=")[1]) for d in OUT.glob("year=*")} if RESUME else set()
+if not RESUME:
+    shutil.rmtree(OUT, ignore_errors=True)
+shutil.rmtree(OUT / "_temporary", ignore_errors=True)
 n_union = 0
 years = sorted(r.year for r in cpcb.select("year").distinct().union(kag.select("year").distinct())
                .union(oaq.select("year").distinct()).distinct().collect())
 for y in years:
+    if y in done:
+        print(f"{y}: already written (kept)"); continue
     t0 = time.time()
     union, obs = merged_year(y)
     n_union += union.count()
@@ -193,9 +199,14 @@ for y in years:
 # %%
 oe = spark.read.parquet(str(PROC / "observations_enriched"))
 n_out, nulls = show_stage_summary(oe, "processed/observations_enriched", n=5)
-record_dq("03_join_enrich", "observations_enriched", union_rows=n_union, rows_out=n_out,
-          overlap_rows_merged=n_union - n_out, size_on_disk=human_size(dir_size(PROC / "observations_enriched")),
-          pm25_null_pct=nulls["pm25"], weather_null_pct_focus=None)
+if done:   # union size only known for the years processed in this run
+    record_dq("03_join_enrich", "observations_enriched", rows_out=n_out, pm25_null_pct=nulls["pm25"],
+              size_on_disk=human_size(dir_size(PROC / "observations_enriched")),
+              note=f"resumed run; years {sorted(done)} written earlier")
+else:
+    record_dq("03_join_enrich", "observations_enriched", union_rows=n_union, rows_out=n_out,
+              overlap_rows_merged=n_union - n_out, size_on_disk=human_size(dir_size(PROC / "observations_enriched")),
+              pm25_null_pct=nulls["pm25"])
 
 # %%
 # How often did each source win? and how complete is weather for focus cities?

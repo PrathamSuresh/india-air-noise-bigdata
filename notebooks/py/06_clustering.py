@@ -133,7 +133,7 @@ save_fig(fig, "06_choose_k"); plt.show()
 model = KMeans(k=K, seed=42, featuresCol="features", maxIter=100).fit(data)
 assign = model.transform(data).select("station_id", F.col("prediction").alias("cluster")).toPandas()
 res = pdf.merge(assign, on="station_id")
-res["evening_no2_peak"] = pdf.no2_b6 / pdf[no2_cols].mean(axis=1)  # 18-21 h block vs daily mean
+res["evening_no2_peak"] = res.no2_b6 / res[no2_cols].mean(axis=1)  # 18-21 h block vs daily mean
 centres = res.groupby("cluster").agg(n=("station_id", "count"), pm25=("mean_pm25", "mean"), pm10=("mean_pm10", "mean"),
                                      no2=("mean_no2", "mean"), so2=("mean_so2", "mean"), co=("mean_co", "mean"),
                                      o3=("mean_o3", "mean"), season_amp=("season_amplitude", "mean"),

@@ -11,9 +11,9 @@ _(final list is written at the end of the run — see bottom of this section if 
 | 0. Docker (spark + mongo) | ✅ done | Spark 4.0.0-preview2 (local[*], 8 cores, 4g driver), MongoDB 7.0.48, Jupyter on :8888 (token `bigdata`) |
 | Downloads (all 8 sources) | ✅ done | NASA FIRMS worked through the API — **no archive request needed** |
 | 01 ingest | ✅ done | 15 staging tables, 1.0 GB |
-| 02 clean | ⏳ | |
-| 03 join & enrich | ⏳ | |
-| 04 aggregate | ⏳ | |
+| 02 clean | ✅ done | 588 stations; CPCB 22.1 M clean station-hours; per-year + resumable |
+| 03 join & enrich | ✅ done | 22,389,990 rows × 53 cols; lag check peaks at 0/−1 h (r 0.984–0.986) after TZ fix |
+| 04 aggregate | ✅ done | station_hour_dow 97,667 rows; station_day, city_day, city_month, city_year, national_daily |
 | 05 patterns & events | ⏳ | |
 | 06 clustering | ⏳ | |
 | 07 prediction | ⏳ | |
@@ -89,3 +89,11 @@ _(final list is written at the end of the run — see bottom of this section if 
     raw Kaggle CSVs (`python -m src.download.kaggle_data` re-downloads in ~1 min), `staging/cpcb_aqi` and
     `staging/kaggle_city_hour` (not used downstream), and after 02: `staging/cpcb_hourly`
     (rebuild = re-download CPCB raw + 01 with `REBUILD_CPCB = True`).
+16. **Disk guard stopped 02 (06:17) and 03 (07:14)** before the disk filled. Both notebooks are now **resumable**
+    (`RESUME = True`): years already committed are kept, so a stopped run continues where it left off.
+    To make room, intermediate partitions that had already been consumed were deleted:
+    `staging/cpcb_hourly` (all years, after 02) and `staging/clean/cpcb` years merged into the enriched table
+    (kept: 2019 for the lag check, 2025). Effect: **02 and 03 cannot be re-run from scratch without re-downloading
+    CPCB raw and re-running 01** (`REBUILD_CPCB = True`, then `RESUME = False` in 02/03). The final tables are complete.
+    In the data-quality report, the CPCB rule counts come from the first complete 02 run (identical rules; the later
+    −5 h time shift does not change them), and the 03 union count comes from the pre-fix run.
