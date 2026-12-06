@@ -15,7 +15,7 @@ _(final list is written at the end of the run — see bottom of this section if 
 | 03 join & enrich | ✅ done | 22,389,990 rows × 53 cols; lag check peaks at 0/−1 h (r 0.984–0.986) after TZ fix |
 | 04 aggregate | ✅ done | station_hour_dow 97,667 rows; station_day, city_day, city_month, city_year, national_daily |
 | 05 patterns & events | ✅ done | 254 cities ranked; Diwali median jump +67%; Lockdown 1 PM2.5 −47%, NO2 −49%; 10 Mongo collections |
-| 06 clustering | ⏳ | |
+| 06 clustering | ✅ done | 541 stations, K=3 (silhouette 0.27; K=2 rejected as too coarse); cleaner south/coast, moderate background, high-PM winter smog |
 | 07 prediction | ✅ done | 138k train / 102k test station-days; RF MAE 13.57 vs baseline 14.29 (−5%), RMSE −8%; GBT not better than baseline on MAE |
 | 08 benchmark | ⏳ | |
 | 09 findings | ⏳ | |

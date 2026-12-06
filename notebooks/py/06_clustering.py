@@ -125,9 +125,11 @@ save_fig(fig, "06_choose_k"); plt.show()
 # Names are given from the cluster centres in real units (not standardised), compared with the all-station median:
 # * high NO2 and a strong morning/evening NO2 peak → **traffic hotspot**
 # * high SO2 or CO → **industrial**
-# * low PM2.5 and small winter/monsoon ratio → **clean (coastal / southern)**
-# * very high PM2.5 with a big winter peak → **Indo-Gangetic winter smog**
+# * low PM2.5 and small winter/monsoon ratio → **cleaner (mostly southern / coastal)**
+# * very high PM2.5 with a big winter peak → **high PM, winter smog (mostly Indo-Gangetic)**
 # * otherwise → **moderate urban background**
+# Names describe the *profile*; the geography in brackets is only "mostly" — e.g. the winter-smog cluster also holds
+# Mumbai/Thane hotspots. The state make-up of each cluster is printed below so the label can be checked.
 
 # %%
 model = KMeans(k=K, seed=42, featuresCol="features", maxIter=100).fit(data)
@@ -145,13 +147,13 @@ med = res[["mean_pm25", "mean_no2", "mean_so2", "mean_co"]].median()
 
 def name_cluster(r):
     if r.pm25 > 1.4 * med.mean_pm25 and r.winter_monsoon > 2.5:
-        return "Indo-Gangetic winter smog"
+        return "high PM, winter smog (mostly Indo-Gangetic)"
     if r.so2 > 1.5 * med.mean_so2 or r.co > 1.5 * med.mean_co:
         return "industrial"
     if r.no2 > 1.3 * med.mean_no2:
         return "traffic hotspot"
     if r.pm25 < 0.8 * med.mean_pm25:
-        return "clean (coastal / southern)"
+        return "cleaner (mostly southern / coastal)"
     return "moderate urban background"
 
 
@@ -161,6 +163,8 @@ dup = centres.groupby("name").cumcount()
 centres.loc[dup > 0, "name"] = centres.loc[dup > 0, "name"] + " (" + (dup[dup > 0] + 1).astype(str) + ")"
 res = res.merge(centres[["name"]].rename(columns={"name": "cluster_name"}), left_on="cluster", right_index=True)
 print(centres.round(2).to_string())
+print("\nTop states per cluster (share of the cluster's stations):")
+print((res.groupby("cluster_name").state.value_counts(normalize=True).groupby(level=0).head(5) * 100).round(0).to_string())
 
 # %%
 fig, ax = plt.subplots(1, 2, figsize=(15, 4.5))
