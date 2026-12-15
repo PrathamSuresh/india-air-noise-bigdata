@@ -8,3 +8,7 @@ spark-warehouse/
 *.log
 data/_spark_tmp/
 data/_benchmark/
+
+# private notes, kept locally only
+PROGRESS.md
+PROJECT_SPEC.md
