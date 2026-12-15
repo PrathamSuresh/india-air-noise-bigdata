@@ -1,6 +1,6 @@
 # India air quality & noise: a big-data pipeline (2015–2025)
 
-**What this is.** A PySpark + MongoDB pipeline that collects eleven years of Indian air-quality data from eight
+A PySpark + MongoDB pipeline that collects eleven years of Indian air-quality data from eight
 public sources, cleans and merges them into one hourly table, and uses it to answer a set of questions:
 - Which cities are worst, and when?
 - How much do Diwali, the 2020 lockdown, weather and stubble burning change pollution?
