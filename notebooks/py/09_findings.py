@@ -11,7 +11,7 @@
 # ---
 
 # %% [markdown]
-# # 09 · Findings — the final charts for the README and report
+# # 09 · Findings — the final charts for the report
 #
 # **What this stage does.** Re-draws the six most important results as clean, report-ready figures
 # (`reports/figures/fig1_…fig6_…png`) and prints the one-line finding for each, computed from the stored results.
